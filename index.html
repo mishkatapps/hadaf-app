@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>هدف — مواعيد المباريات</title>
+  <meta name="description" content="مواعيد ونتائج مباريات كرة القدم والقنوات الناقلة لفرقك ومنتخبك المفضلة">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="هدف">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+  <script>try{var t=localStorage.getItem('hadaf.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="rail">
+      <a class="brand" href="#/matches"><span class="brand-mark">⚽</span><span class="brand-name">هدف</span></a>
+      <nav class="nav">
+        <a data-nav="matches" href="#/matches"><span class="ic">🗓️</span><span>المباريات</span></a>
+        <a data-nav="teams" href="#/teams"><span class="ic">⭐</span><span>فرقي</span></a>
+        <a data-nav="leagues" href="#/leagues"><span class="ic">🏆</span><span>البطولات</span></a>
+        <a data-nav="settings" href="#/settings"><span class="ic">⚙️</span><span>الإعدادات</span></a>
+      </nav>
+      <small class="ver" id="ver"></small>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <a class="brand mobile-only" href="#/matches"><span class="brand-mark">⚽</span></a>
+        <h1 id="pageTitle">المباريات</h1>
+        <span class="live-badge" id="liveBadge" hidden><span class="live-dot"></span>مباشر</span>
+        <button class="icon-btn" data-act="refresh" aria-label="تحديث">⟳</button>
+      </header>
+      <main id="view" class="view"></main>
+    </div>
+
+    <aside class="side" id="side"></aside>
+  </div>
+
+  <nav class="tabbar">
+    <a data-nav="matches" href="#/matches"><span class="ic">🗓️</span><span>المباريات</span></a>
+    <a data-nav="teams" href="#/teams"><span class="ic">⭐</span><span>فرقي</span></a>
+    <a data-nav="leagues" href="#/leagues"><span class="ic">🏆</span><span>البطولات</span></a>
+    <a data-nav="settings" href="#/settings"><span class="ic">⚙️</span><span>الإعدادات</span></a>
+  </nav>
+
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-panel"><button class="sheet-close" aria-label="إغلاق">✕</button><div class="sheet-grip"></div><div class="sheet-body"></div></div>
+  </div>
+
+  <div id="onboard" class="onboard"><div class="ob-body"></div></div>
+  <div id="toast" class="toast" role="status"></div>
+
+  <noscript>يحتاج هذا التطبيق إلى تفعيل JavaScript.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,181 @@
+// كتالوج البطولات — المصدر: espn (مجاني بلا مفتاح) أو tsdb (TheSportsDB المجاني)
+// tv: القنوات الناقلة في المنطقة العربية (تقديرية حسب حقوق البث المعروفة — عدّلها هنا عند تغيّر الحقوق)
+
+export const REGIONS = [
+  { id: 'intl', name: 'دولية ومنتخبات', icon: '🌍' },
+  { id: 'arab', name: 'الدوريات العربية', icon: '🌙' },
+  { id: 'europe', name: 'أوروبا', icon: '🇪🇺' },
+  { id: 'africa', name: 'أفريقيا', icon: '🌍' },
+  { id: 'asia', name: 'آسيا', icon: '🌏' },
+  { id: 'latam', name: 'أمريكا اللاتينية', icon: '🌎' },
+  { id: 'namerica', name: 'أمريكا الشمالية', icon: '🌎' },
+];
+
+const BEIN = ['beIN SPORTS'];
+
+export const LEAGUES = [
+  // دولية
+  { id: 'fifa.world', name: 'كأس العالم', region: 'intl', flag: '🏆', type: 'nations', tv: BEIN },
+  { id: 'fifa.worldq.caf', name: 'تصفيات كأس العالم - أفريقيا', region: 'intl', flag: '🌍', type: 'nations' },
+  { id: 'fifa.worldq.afc', name: 'تصفيات كأس العالم - آسيا', region: 'intl', flag: '🌏', type: 'nations' },
+  { id: 'fifa.worldq.uefa', name: 'تصفيات كأس العالم - أوروبا', region: 'intl', flag: '🇪🇺', type: 'nations' },
+  { id: 'fifa.worldq.conmebol', name: 'تصفيات كأس العالم - أمريكا الجنوبية', region: 'intl', flag: '🌎', type: 'nations' },
+  { id: 'fifa.worldq.concacaf', name: 'تصفيات كأس العالم - الكونكاكاف', region: 'intl', flag: '🌎', type: 'nations' },
+  { id: 'fifa.friendly', name: 'مباريات ودية دولية', region: 'intl', flag: '🤝', type: 'nations' },
+  { id: 'fifa.cwc', name: 'كأس العالم للأندية', region: 'intl', flag: '🏆' },
+  { id: 'fifa.world.u20', name: 'كأس العالم للشباب', region: 'intl', flag: '🏆', type: 'nations' },
+  { id: 'fifa.world.u17', name: 'كأس العالم للناشئين', region: 'intl', flag: '🏆', type: 'nations' },
+  { id: 'global.gulf_cup', name: 'كأس الخليج العربي', region: 'intl', flag: '🌙', type: 'nations' },
+
+  // عربية
+  { id: 'egy.1', tsdb: '4829', tsdbName: 'Egyptian Premier League', src: 'tsdb', name: 'الدوري المصري الممتاز', region: 'arab', flag: '🇪🇬', tv: ['ON Time Sports'] },
+  { id: 'egy.cup', tsdb: '5185', tsdbName: 'Egypt League Cup', src: 'tsdb', name: 'كأس الرابطة المصرية', region: 'arab', flag: '🇪🇬', tv: ['ON Time Sports'] },
+  { id: 'ksa.1', name: 'دوري روشن السعودي', region: 'arab', flag: '🇸🇦', tv: ['ثمانية', 'SSC'] },
+  { id: 'ksa.kings.cup', name: 'كأس خادم الحرمين الشريفين', region: 'arab', flag: '🇸🇦', tv: ['SSC'] },
+  { id: 'mar.1', tsdb: '4520', tsdbName: 'Moroccan Championship', src: 'tsdb', name: 'البطولة المغربية', region: 'arab', flag: '🇲🇦', tv: ['الرياضية المغربية'] },
+  { id: 'tun.1', tsdb: '4828', tsdbName: 'Tunisian Ligue 1', src: 'tsdb', name: 'الرابطة التونسية المحترفة', region: 'arab', flag: '🇹🇳', tv: ['الوطنية التونسية'] },
+  { id: 'alg.1', tsdb: '4753', tsdbName: 'Algerian Ligue 1', src: 'tsdb', name: 'الرابطة الجزائرية المحترفة', region: 'arab', flag: '🇩🇿', tv: ['التلفزيون الجزائري'] },
+  { id: 'qat.1', tsdb: '4663', tsdbName: 'Qatar Stars League', src: 'tsdb', name: 'دوري نجوم قطر', region: 'arab', flag: '🇶🇦', tv: ['الكأس'] },
+
+  // أوروبا
+  { id: 'uefa.champions', name: 'دوري أبطال أوروبا', region: 'europe', flag: '⭐', tv: BEIN },
+  { id: 'uefa.europa', name: 'الدوري الأوروبي', region: 'europe', flag: '🟠', tv: BEIN },
+  { id: 'uefa.europa.conf', name: 'دوري المؤتمر الأوروبي', region: 'europe', flag: '🟢', tv: BEIN },
+  { id: 'uefa.nations', name: 'دوري الأمم الأوروبية', region: 'europe', flag: '🇪🇺', type: 'nations' },
+  { id: 'uefa.euro', name: 'كأس الأمم الأوروبية', region: 'europe', flag: '🇪🇺', type: 'nations', tv: BEIN },
+  { id: 'eng.1', name: 'الدوري الإنجليزي الممتاز', region: 'europe', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', tv: BEIN },
+  { id: 'eng.fa', name: 'كأس الاتحاد الإنجليزي', region: 'europe', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  { id: 'eng.league_cup', name: 'كأس الرابطة الإنجليزية', region: 'europe', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  { id: 'eng.2', name: 'دوري البطولة الإنجليزية', region: 'europe', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  { id: 'esp.1', name: 'الدوري الإسباني', region: 'europe', flag: '🇪🇸' },
+  { id: 'esp.copa_del_rey', name: 'كأس ملك إسبانيا', region: 'europe', flag: '🇪🇸' },
+  { id: 'ita.1', name: 'الدوري الإيطالي', region: 'europe', flag: '🇮🇹' },
+  { id: 'ita.coppa_italia', name: 'كأس إيطاليا', region: 'europe', flag: '🇮🇹' },
+  { id: 'ger.1', name: 'الدوري الألماني', region: 'europe', flag: '🇩🇪' },
+  { id: 'ger.dfb_pokal', name: 'كأس ألمانيا', region: 'europe', flag: '🇩🇪' },
+  { id: 'fra.1', name: 'الدوري الفرنسي', region: 'europe', flag: '🇫🇷', tv: BEIN },
+  { id: 'fra.coupe_de_france', name: 'كأس فرنسا', region: 'europe', flag: '🇫🇷' },
+  { id: 'por.1', name: 'الدوري البرتغالي', region: 'europe', flag: '🇵🇹' },
+  { id: 'ned.1', name: 'الدوري الهولندي', region: 'europe', flag: '🇳🇱' },
+  { id: 'tur.1', name: 'الدوري التركي', region: 'europe', flag: '🇹🇷' },
+  { id: 'bel.1', name: 'الدوري البلجيكي', region: 'europe', flag: '🇧🇪' },
+  { id: 'sco.1', name: 'الدوري الاسكتلندي', region: 'europe', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿' },
+
+  // أفريقيا
+  { id: 'caf.champions', name: 'دوري أبطال أفريقيا', region: 'africa', flag: '🏆', tv: BEIN },
+  { id: 'caf.confed', name: 'كأس الكونفدرالية الأفريقية', region: 'africa', flag: '🏆', tv: BEIN },
+  { id: 'caf.nations', name: 'كأس الأمم الأفريقية', region: 'africa', flag: '🌍', type: 'nations', tv: BEIN },
+  { id: 'caf.nations_qual', name: 'تصفيات كأس الأمم الأفريقية', region: 'africa', flag: '🌍', type: 'nations' },
+  { id: 'caf.championship', name: 'بطولة أمم أفريقيا للمحليين', region: 'africa', flag: '🌍', type: 'nations' },
+  { id: 'rsa.1', name: 'الدوري الجنوب أفريقي', region: 'africa', flag: '🇿🇦' },
+
+  // آسيا
+  { id: 'afc.champions', name: 'دوري أبطال آسيا للنخبة', region: 'asia', flag: '🏆' },
+  { id: 'afc.asian.cup', name: 'كأس آسيا', region: 'asia', flag: '🌏', type: 'nations' },
+  { id: 'afc.cupq', name: 'تصفيات كأس آسيا', region: 'asia', flag: '🌏', type: 'nations' },
+  { id: 'jpn.1', name: 'الدوري الياباني', region: 'asia', flag: '🇯🇵' },
+  { id: 'aus.1', name: 'الدوري الأسترالي', region: 'asia', flag: '🇦🇺' },
+  { id: 'ind.1', name: 'الدوري الهندي', region: 'asia', flag: '🇮🇳' },
+
+  // أمريكا اللاتينية
+  { id: 'conmebol.libertadores', name: 'كأس ليبرتادوريس', region: 'latam', flag: '🏆' },
+  { id: 'conmebol.sudamericana', name: 'كوبا سودأمريكانا', region: 'latam', flag: '🏆' },
+  { id: 'conmebol.america', name: 'كوبا أمريكا', region: 'latam', flag: '🌎', type: 'nations' },
+  { id: 'bra.1', name: 'الدوري البرازيلي', region: 'latam', flag: '🇧🇷' },
+  { id: 'bra.copa_do_brazil', name: 'كأس البرازيل', region: 'latam', flag: '🇧🇷' },
+  { id: 'arg.1', name: 'الدوري الأرجنتيني', region: 'latam', flag: '🇦🇷' },
+  { id: 'col.1', name: 'الدوري الكولومبي', region: 'latam', flag: '🇨🇴' },
+  { id: 'chi.1', name: 'الدوري التشيلي', region: 'latam', flag: '🇨🇱' },
+  { id: 'uru.1', name: 'الدوري الأوروغوياني', region: 'latam', flag: '🇺🇾' },
+  { id: 'per.1', name: 'الدوري البيروفي', region: 'latam', flag: '🇵🇪' },
+  { id: 'ecu.1', name: 'الدوري الإكوادوري', region: 'latam', flag: '🇪🇨' },
+
+  // أمريكا الشمالية
+  { id: 'usa.1', name: 'الدوري الأمريكي MLS', region: 'namerica', flag: '🇺🇸' },
+  { id: 'mex.1', name: 'الدوري المكسيكي', region: 'namerica', flag: '🇲🇽' },
+  { id: 'concacaf.nations.league', name: 'دوري أمم الكونكاكاف', region: 'namerica', flag: '🌎', type: 'nations' },
+];
+
+export const LEAGUE_MAP = Object.fromEntries(LEAGUES.map(l => [l.id, l]));
+export const DEFAULT_LEAGUES = ['egy.1', 'ksa.1', 'eng.1', 'esp.1', 'uefa.champions', 'caf.champions', 'fifa.world'];
+
+// أسماء عربية لأشهر الأندية والمنتخبات (المفتاح: الاسم الإنجليزي كما يصل من المصدر)
+export const TEAM_AR = {
+  // إنجلترا
+  'Arsenal': 'آرسنال', 'Chelsea': 'تشيلسي', 'Liverpool': 'ليفربول', 'Manchester City': 'مانشستر سيتي',
+  'Manchester United': 'مانشستر يونايتد', 'Tottenham Hotspur': 'توتنهام', 'Newcastle United': 'نيوكاسل',
+  'Aston Villa': 'أستون فيلا', 'West Ham United': 'وست هام', 'Everton': 'إيفرتون', 'Brighton & Hove Albion': 'برايتون',
+  'Crystal Palace': 'كريستال بالاس', 'Fulham': 'فولهام', 'Brentford': 'برينتفورد', 'Wolverhampton Wanderers': 'وولفرهامبتون',
+  'Nottingham Forest': 'نوتنغهام فورست', 'AFC Bournemouth': 'بورنموث', 'Leeds United': 'ليدز يونايتد', 'Sunderland': 'سندرلاند',
+  'Burnley': 'بيرنلي', 'Leicester City': 'ليستر سيتي', 'Ipswich Town': 'إبسويتش', 'Coventry City': 'كوفنتري سيتي', 'Hull City': 'هال سيتي', 'Middlesbrough': 'ميدلسبره', 'Norwich City': 'نورويتش', 'Watford': 'واتفورد', 'West Bromwich Albion': 'وست بروميتش', 'Southampton': 'ساوثهامبتون',
+  // إسبانيا
+  'Real Madrid': 'ريال مدريد', 'Barcelona': 'برشلونة', 'Atlético Madrid': 'أتلتيكو مدريد', 'Atletico Madrid': 'أتلتيكو مدريد',
+  'Sevilla': 'إشبيلية', 'Real Betis': 'ريال بيتيس', 'Valencia': 'فالنسيا', 'Villarreal': 'فياريال', 'Real Sociedad': 'ريال سوسيداد',
+  'Athletic Club': 'أتلتيك بلباو', 'Girona': 'جيرونا', 'Celta Vigo': 'سيلتا فيغو', 'Osasuna': 'أوساسونا', 'Getafe': 'خيتافي',
+  // إيطاليا
+  'Juventus': 'يوفنتوس', 'AC Milan': 'ميلان', 'Internazionale': 'إنتر ميلان', 'Inter Milan': 'إنتر ميلان', 'Napoli': 'نابولي',
+  'AS Roma': 'روما', 'Roma': 'روما', 'Lazio': 'لاتسيو', 'Atalanta': 'أتالانتا', 'Fiorentina': 'فيورنتينا', 'Bologna': 'بولونيا', 'Torino': 'تورينو',
+  // ألمانيا
+  'Bayern Munich': 'بايرن ميونخ', 'Borussia Dortmund': 'بوروسيا دورتموند', 'Bayer Leverkusen': 'باير ليفركوزن',
+  'RB Leipzig': 'لايبزيغ', 'Eintracht Frankfurt': 'آينتراخت فرانكفورت', 'VfB Stuttgart': 'شتوتغارت', 'Borussia Mönchengladbach': 'مونشنغلادباخ',
+  'VfL Wolfsburg': 'فولفسبورغ', 'SC Freiburg': 'فرايبورغ',
+  // فرنسا
+  'Paris Saint-Germain': 'باريس سان جيرمان', 'Marseille': 'مارسيليا', 'Lyon': 'ليون', 'Monaco': 'موناكو', 'AS Monaco': 'موناكو',
+  'Lille': 'ليل', 'Nice': 'نيس', 'Lens': 'لانس', 'Rennes': 'رين', 'Stade Rennais': 'رين',
+  // أخرى أوروبا
+  'Benfica': 'بنفيكا', 'Porto': 'بورتو', 'FC Porto': 'بورتو', 'Sporting CP': 'سبورتنغ لشبونة', 'Ajax': 'أياكس', 'Ajax Amsterdam': 'أياكس',
+  'PSV Eindhoven': 'آيندهوفن', 'Feyenoord': 'فينورد', 'Galatasaray': 'غلطة سراي', 'Fenerbahce': 'فنربخشة', 'Fenerbahçe': 'فنربخشة',
+  'Besiktas': 'بشكتاش', 'Celtic': 'سيلتيك', 'Rangers': 'رينجرز', 'Club Brugge': 'كلوب بروج',
+  // السعودية
+  'Al Hilal': 'الهلال', 'Al-Hilal': 'الهلال', 'Al Nassr': 'النصر', 'Al-Nassr': 'النصر', 'Al Ittihad': 'الاتحاد', 'Al-Ittihad': 'الاتحاد',
+  'Al Ahli': 'الأهلي السعودي', 'Al-Ahli': 'الأهلي السعودي', 'Al Shabab': 'الشباب', 'Al Ettifaq': 'الاتفاق', 'Al Taawoun': 'التعاون',
+  'Al Qadsiah': 'القادسية', 'Al Fateh': 'الفتح', 'Al Fayha': 'الفيحاء', 'Al Khaleej': 'الخليج', 'Al Raed': 'الرائد', 'Damac': 'ضمك',
+  'Al Okhdood': 'الأخدود', 'Al Riyadh': 'الرياض', 'Al Kholood': 'الخلود', 'Al Najma': 'النجمة', 'Al Hazem': 'الحزم', 'NEOM': 'نيوم',
+  // مصر
+  'Al Ahly': 'الأهلي', 'Al Ahly SC': 'الأهلي', 'Zamalek': 'الزمالك', 'Zamalek SC': 'الزمالك', 'Pyramids': 'بيراميدز', 'Pyramids FC': 'بيراميدز',
+  'Al Masry': 'المصري', 'Ismaily': 'الإسماعيلي', 'Ismaily SC': 'الإسماعيلي', 'Future FC': 'مودرن سبورت', 'Modern Sport': 'مودرن سبورت',
+  'ENPPI': 'إنبي', 'Smouha': 'سموحة', 'Al Ittihad Alexandria': 'الاتحاد السكندري', 'El Gouna': 'الجونة', 'Ceramica Cleopatra': 'سيراميكا كليوباترا',
+  'Pharco': 'فاركو', 'Wadi Degla': 'وادي دجلة', "Tala'ea El Gaish": 'طلائع الجيش', 'El Mokawloon': 'المقاولون العرب', 'Arab Contractors': 'المقاولون العرب',
+  'National Bank of Egypt': 'البنك الأهلي', 'ZED': 'زد', 'ZED FC': 'زد', 'Ghazl El Mahalla': 'غزل المحلة', 'Petrojet': 'بتروجت', 'El Gouna FC': 'الجونة',
+  'Haras El Hodoud': 'حرس الحدود', 'Kahraba Ismailia': 'كهرباء الإسماعيلية', 'Al Mokawloon Al Arab': 'المقاولون العرب',
+  // شمال أفريقيا
+  'Wydad Casablanca': 'الوداد', 'Wydad AC': 'الوداد', 'Raja Casablanca': 'الرجاء', 'Raja CA': 'الرجاء', 'AS FAR': 'الجيش الملكي', 'RS Berkane': 'نهضة بركان',
+  'Esperance de Tunis': 'الترجي', 'Espérance de Tunis': 'الترجي', 'Etoile du Sahel': 'النجم الساحلي', 'Club Africain': 'الإفريقي', 'CS Sfaxien': 'الصفاقسي',
+  'MC Alger': 'مولودية الجزائر', 'CR Belouizdad': 'شباب بلوزداد', 'JS Kabylie': 'شبيبة القبائل', 'USM Alger': 'اتحاد العاصمة',
+  'Mamelodi Sundowns': 'صن داونز', 'Orlando Pirates': 'أورلاندو بايرتس', 'Kaizer Chiefs': 'كايزر تشيفز', 'TP Mazembe': 'مازيمبي',
+  'Al Sadd': 'السد', 'Al Duhail': 'الدحيل', 'Al Rayyan': 'الريان', 'Al Gharafa': 'الغرافة', 'Al Ain': 'العين', 'Shabab Al Ahli': 'شباب الأهلي',
+  // أمريكا
+  'Inter Miami CF': 'إنتر ميامي', 'LA Galaxy': 'لوس أنجلوس جالاكسي', 'Flamengo': 'فلامنغو', 'Palmeiras': 'بالميراس', 'Boca Juniors': 'بوكا جونيورز',
+  'River Plate': 'ريفر بليت', 'Corinthians': 'كورينثيانز', 'São Paulo': 'ساو باولو', 'Santos': 'سانتوس', 'Fluminense': 'فلومينينسي',
+  'Botafogo': 'بوتافوغو', 'Club América': 'كلوب أمريكا', 'Monterrey': 'مونتيري',
+  // منتخبات
+  'Egypt': 'مصر', 'Saudi Arabia': 'السعودية', 'Morocco': 'المغرب', 'Algeria': 'الجزائر', 'Tunisia': 'تونس', 'Qatar': 'قطر',
+  'United Arab Emirates': 'الإمارات', 'Iraq': 'العراق', 'Jordan': 'الأردن', 'Syria': 'سوريا', 'Lebanon': 'لبنان', 'Palestine': 'فلسطين',
+  'Kuwait': 'الكويت', 'Oman': 'عُمان', 'Bahrain': 'البحرين', 'Yemen': 'اليمن', 'Libya': 'ليبيا', 'Sudan': 'السودان', 'Mauritania': 'موريتانيا',
+  'Comoros': 'جزر القمر', 'Brazil': 'البرازيل', 'Argentina': 'الأرجنتين', 'France': 'فرنسا', 'England': 'إنجلترا', 'Spain': 'إسبانيا',
+  'Germany': 'ألمانيا', 'Italy': 'إيطاليا', 'Portugal': 'البرتغال', 'Netherlands': 'هولندا', 'Belgium': 'بلجيكا', 'Croatia': 'كرواتيا',
+  'Uruguay': 'الأوروغواي', 'Colombia': 'كولومبيا', 'Mexico': 'المكسيك', 'USA': 'الولايات المتحدة', 'United States': 'الولايات المتحدة',
+  'Canada': 'كندا', 'Japan': 'اليابان', 'South Korea': 'كوريا الجنوبية', 'Australia': 'أستراليا', 'Iran': 'إيران', 'Senegal': 'السنغال',
+  'Nigeria': 'نيجيريا', 'Ghana': 'غانا', 'Cameroon': 'الكاميرون', 'Ivory Coast': 'كوت ديفوار', "Côte d'Ivoire": 'كوت ديفوار',
+  'Mali': 'مالي', 'South Africa': 'جنوب أفريقيا', 'Switzerland': 'سويسرا', 'Denmark': 'الدنمارك', 'Poland': 'بولندا', 'Turkey': 'تركيا',
+  'Türkiye': 'تركيا', 'Ecuador': 'الإكوادور', 'Chile': 'تشيلي', 'Peru': 'بيرو', 'Paraguay': 'باراغواي', 'Scotland': 'اسكتلندا', 'Wales': 'ويلز',
+  'Austria': 'النمسا', 'Norway': 'النرويج', 'Sweden': 'السويد', 'Serbia': 'صربيا', 'Ukraine': 'أوكرانيا', 'Czechia': 'التشيك', 'Hungary': 'المجر',
+};
+
+export const teamName = (n) => TEAM_AR[n] || TEAM_AR[n?.replace(/ FC$| SC$/,'')] || n;
+
+export const TIMEZONES = [
+  ['auto', 'توقيت جهازي'], ['Africa/Cairo', 'القاهرة'], ['Asia/Riyadh', 'الرياض / الكويت / الدوحة'], ['Asia/Dubai', 'دبي / مسقط'],
+  ['Africa/Casablanca', 'الدار البيضاء'], ['Africa/Algiers', 'الجزائر / تونس'], ['Asia/Baghdad', 'بغداد'], ['Asia/Amman', 'عمّان / دمشق / بيروت'],
+  ['Europe/London', 'لندن'], ['Europe/Berlin', 'برلين / باريس'], ['America/New_York', 'نيويورك'],
+];
+
+export const THEMES = [
+  { id: 'night', name: 'ليلي', sw: ['#0b1220', '#22c55e'] },
+  { id: 'day', name: 'نهاري', sw: ['#f5f7fb', '#16a34a'] },
+  { id: 'pitch', name: 'الملعب', sw: ['#0d3b23', '#a3e635'] },
+  { id: 'gold', name: 'ذهبي', sw: ['#0c0c0c', '#eab308'] },
+  { id: 'royal', name: 'أزرق ملكي', sw: ['#0a1740', '#38bdf8'] },
+  { id: 'maroon', name: 'عنابي', sw: ['#2a0a14', '#f43f5e'] },
+  { id: 'auto', name: 'تلقائي', sw: ['#0b1220', '#f5f7fb'] },
+];

@@ -1,0 +1,107 @@
+// Service Worker — يعمل بدون إنترنت، ويحدّث التطبيق تلقائيًا، ويرسل إشعارات الخلفية
+// عند نشر إصدار جديد: غيّر رقم VERSION هنا وفي js/app.js
+const VERSION = '1.0.0';
+const SHELL = `hadaf-shell-${VERSION}`;
+const IMG = 'hadaf-img';
+const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js',
+  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k.startsWith('hadaf-shell-') && k !== SHELL) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // ملفات التطبيق: الشبكة أولًا (لتصل التحديثات فورًا) ثم النسخة المخزنة عند انقطاع الإنترنت
+  if (url.origin === location.origin) {
+    e.respondWith(fetch(req).then(res => {
+      if (res.ok) { const cp = res.clone(); caches.open(SHELL).then(c => c.put(req, cp)); }
+      return res;
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+    return;
+  }
+
+  // الشعارات والخطوط: من المخزن أولًا
+  if (/espncdn\.com|flagcdn\.com|thesportsdb\.com\/images|fonts\.(googleapis|gstatic)\.com/.test(url.host + url.pathname)) {
+    e.respondWith(caches.open(IMG).then(async c => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok || res.type === 'opaque') c.put(req, res.clone());
+      return res;
+    }).catch(() => fetch(req)));
+  }
+  // بيانات المباريات: يتولاها التطبيق مع تخزينه المؤقت
+});
+
+/* ---------- إشعارات الخلفية (أندرويد/كروم عند تثبيت التطبيق) ---------- */
+async function readState() {
+  try { const r = await (await caches.open('hadaf-state')).match('/__state'); return r ? r.json() : null; } catch { return null; }
+}
+async function readSent() {
+  try { const r = await (await caches.open('hadaf-state')).match('/__sent'); return r ? r.json() : {}; } catch { return {}; }
+}
+async function writeSent(obj) {
+  const c = await caches.open('hadaf-state');
+  await c.put('/__sent', new Response(JSON.stringify(obj)));
+}
+
+async function backgroundCheck() {
+  const st = await readState();
+  if (!st?.notify?.enabled) return;
+  const teams = Object.values(st.teams || {}).filter(t => t.src === 'espn');
+  if (!teams.length) return;
+  const leagues = [...new Set(teams.map(t => t.league))];
+  const ids = new Set(teams.map(t => String(t.id)));
+  const sent = await readSent();
+  const now = Date.now();
+  const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  for (const lg of leagues) {
+    try {
+      const d = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/scoreboard?dates=${ymd}`)).json();
+      for (const e of d.events || []) {
+        const c = e.competitions?.[0]; if (!c) continue;
+        const cs = c.competitors || [];
+        if (!cs.some(x => ids.has(String(x.team?.id)))) continue;
+        const h = cs.find(x => x.homeAway === 'home')?.team?.displayName, a = cs.find(x => x.homeAway === 'away')?.team?.displayName;
+        const t = new Date(e.date).getTime();
+        const state = c.status?.type?.state;
+        const key = 'e' + e.id;
+        if (state === 'pre' && t - now < 3 * 3600e3 && t > now && !sent['pre:' + key] && !st.notified?.['pre:' + key]) {
+          const time = new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+          await self.registration.showNotification(`⚽ اليوم: ${h} × ${a}`, { body: `الساعة ${time}`, tag: 'pre:' + key, icon: 'icons/icon-192.png', badge: 'icons/badge.png', dir: 'rtl', lang: 'ar', data: { id: key } });
+          sent['pre:' + key] = now;
+        }
+        if (state === 'post' && now - t < 6 * 3600e3 && !sent['ft:' + key] && !st.notified?.['ft:' + key] && st.notify.results) {
+          const sc = (x) => cs.find(y => y.homeAway === x)?.score ?? '';
+          await self.registration.showNotification(`🏁 ${h} ${sc('home')} - ${sc('away')} ${a}`, { body: 'النتيجة النهائية', tag: 'ft:' + key, icon: 'icons/icon-192.png', badge: 'icons/badge.png', dir: 'rtl', lang: 'ar', data: { id: key } });
+          sent['ft:' + key] = now;
+        }
+      }
+    } catch {}
+  }
+  for (const k in sent) if (now - sent[k] > 3 * 864e5) delete sent[k];
+  await writeSent(sent);
+}
+
+self.addEventListener('periodicsync', (e) => { if (e.tag === 'hadaf-check') e.waitUntil(backgroundCheck()); });
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const id = e.notification.data?.id;
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) { await c.focus(); if (id) c.postMessage({ type: 'open', id }); return; }
+    await self.clients.openWindow(id ? `./?match=${encodeURIComponent(id)}#/matches` : './');
+  })());
+});

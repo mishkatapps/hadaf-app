@@ -1,0 +1,263 @@
+// طبقة البيانات: ESPN (أساسي) + TheSportsDB (للدوريات العربية) مع تخزين مؤقت على الجهاز
+import { LEAGUE_MAP } from './catalog.js';
+
+const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
+const ESPN2 = 'https://site.api.espn.com/apis/v2/sports/soccer/';
+const TSDB = 'https://www.thesportsdb.com/api/v1/json/123/';
+
+const MIN = 60e3, HOUR = 60 * MIN;
+const mem = new Map();
+const inflight = new Map();
+
+function cacheGet(key, ttl) {
+  const m = mem.get(key);
+  if (m && Date.now() - m.t < ttl) return m.v;
+  try {
+    const s = JSON.parse(localStorage.getItem('c:' + key) || 'null');
+    if (s && Date.now() - s.t < ttl) { mem.set(key, s); return s.v; }
+  } catch {}
+  return undefined;
+}
+function cacheStale(key) {
+  const m = mem.get(key); if (m) return m.v;
+  try { return JSON.parse(localStorage.getItem('c:' + key) || 'null')?.v; } catch { return undefined; }
+}
+function cacheSet(key, v, persist = true) {
+  const e = { t: Date.now(), v };
+  mem.set(key, e);
+  if (!persist) return;
+  try { localStorage.setItem('c:' + key, JSON.stringify(e)); }
+  catch { pruneCache(); try { localStorage.setItem('c:' + key, JSON.stringify(e)); } catch {} }
+}
+function pruneCache() {
+  const ks = Object.keys(localStorage).filter(k => k.startsWith('c:'));
+  ks.map(k => { try { return [k, JSON.parse(localStorage.getItem(k)).t]; } catch { return [k, 0]; } })
+    .sort((a, b) => a[1] - b[1]).slice(0, Math.ceil(ks.length / 2)).forEach(([k]) => localStorage.removeItem(k));
+}
+
+async function cached(key, ttl, fn, persist = true) {
+  const hit = cacheGet(key, ttl);
+  if (hit !== undefined) return hit;
+  if (inflight.has(key)) return inflight.get(key);
+  const p = fn().then(v => { cacheSet(key, v, persist); return v; })
+    .catch(err => { const s = cacheStale(key); if (s !== undefined) return s; throw err; })
+    .finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+// TheSportsDB المجاني محدود بعدد الطلبات في الدقيقة — نرسلها بالتتابع
+let tsdbChain = Promise.resolve();
+function tsdbJSON(path) {
+  const p = tsdbChain.then(() => getJSON(TSDB + path));
+  tsdbChain = p.catch(() => {}).then(() => new Promise(r => setTimeout(r, 1300)));
+  return p;
+}
+
+/* ---------- التحويل إلى نموذج موحّد ---------- */
+const scoreOf = (s) => (s == null ? null : typeof s === 'object' ? (s.displayValue ?? s.value ?? null) : s);
+
+function fromEspn(e, league) {
+  const c = e.competitions?.[0] || {};
+  const st = c.status?.type || e.status?.type || {};
+  const status = c.status || e.status || {};
+  const side = (ha) => {
+    const t = (c.competitors || []).find(x => x.homeAway === ha) || {};
+    const tm = t.team || {};
+    return {
+      id: tm.id, name: tm.displayName || tm.name || '؟', short: tm.abbreviation,
+      logo: tm.logo || tm.logos?.[0]?.href || '', score: scoreOf(t.score), winner: !!t.winner,
+      pens: t.shootoutScore ?? null,
+    };
+  };
+  const tv = [];
+  (c.geoBroadcasts || []).forEach(b => { const n = b.media?.shortName; if (n && !tv.some(x => x.name === n)) tv.push({ name: n, region: (b.region || '').toUpperCase(), type: b.type?.shortName }); });
+  if (!tv.length) (c.broadcasts || []).forEach(b => (b.names || []).forEach(n => tv.push({ name: n, region: '' })));
+  const events = (c.details || []).filter(d => d.scoringPlay || d.redCard).map(d => ({
+    min: d.clock?.displayValue || '', team: d.team?.id, player: d.athletesInvolved?.[0]?.displayName || d.athletesInvolved?.[0]?.shortName || '',
+    goal: !!d.scoringPlay, red: !!d.redCard, pen: !!d.penaltyKick, og: !!d.ownGoal,
+  }));
+  let state = st.state || 'pre';
+  if (/POSTPONED|CANCELED|SUSPENDED|ABANDONED/.test(st.name || '')) state = 'off';
+  return {
+    id: 'e' + e.id, eid: e.id, src: 'espn', league, date: e.date || c.date,
+    state, completed: !!st.completed, detail: st.shortDetail || st.detail || '', statusName: st.name || '',
+    clock: status.displayClock || '', home: side('home'), away: side('away'),
+    venue: c.venue?.fullName || e.venue?.displayName || '', city: c.venue?.address?.city || '',
+    note: c.notes?.[0]?.headline || '', tv, events,
+  };
+}
+
+// تحديد البطولة الحقيقية لمباريات TheSportsDB (قد يلعب الفريق في بطولة قارية)
+const TSDB_NAMES = [
+  [/CAF Champions/i, 'caf.champions'], [/CAF Confed/i, 'caf.confed'], [/Africa Cup of Nations Qual/i, 'caf.nations_qual'],
+  [/Africa Cup of Nations/i, 'caf.nations'], [/World Cup Qual.*Africa|WC Qual.*CAF/i, 'fifa.worldq.caf'], [/FIFA Club World/i, 'fifa.cwc'],
+  [/FIFA World Cup/i, 'fifa.world'], [/AFC Champions/i, 'afc.champions'], [/Arab Cup|Arab Club/i, null], [/Friendl/i, 'fifa.friendly'],
+];
+function tsdbLeagueOf(e, fallback) {
+  const known = Object.values(LEAGUE_MAP).find(l => l.tsdb && l.tsdb === e.idLeague);
+  if (known) return [known.id, ''];
+  for (const [re, id] of TSDB_NAMES) if (re.test(e.strLeague || '')) return id ? [id, ''] : ['x:' + e.idLeague, e.strLeague];
+  if (e.strLeague) return ['x:' + e.idLeague, e.strLeague];
+  return [fallback, ''];
+}
+
+function fromTsdb(e, fallbackLeague) {
+  const [league, leagueName] = tsdbLeagueOf(e, fallbackLeague);
+  let iso = e.strTimestamp ? e.strTimestamp.replace(' ', 'T') : `${e.dateEvent}T${(e.strTime || '00:00:00').slice(0, 8)}`;
+  if (!/[zZ]|[+-]\d\d:?\d\d$/.test(iso)) iso += 'Z';
+  const s = (e.strStatus || '').toUpperCase();
+  const hs = e.intHomeScore, as = e.intAwayScore;
+  let state = 'pre';
+  if (/FT|AET|PEN|FINISHED/.test(s)) state = 'post';
+  else if (/1H|2H|HT|ET|LIVE|BT|P$/.test(s) && s !== 'NS') state = 'in';
+  else if (/POSTP|CANC|ABD|SUSP/.test(s)) state = 'off';
+  else if (hs != null && hs !== '' && new Date(iso) < Date.now() - 2 * HOUR) state = 'post';
+  return {
+    id: 't' + e.idEvent, eid: e.idEvent, src: 'tsdb', league, leagueName, date: iso,
+    state, completed: state === 'post', detail: state === 'post' ? 'FT' : (state === 'in' ? s : ''), statusName: s, clock: e.strProgress || '',
+    home: { id: e.idHomeTeam, name: e.strHomeTeam, logo: e.strHomeTeamBadge || '', score: hs ?? null, winner: state === 'post' && +hs > +as },
+    away: { id: e.idAwayTeam, name: e.strAwayTeam, logo: e.strAwayTeamBadge || '', score: as ?? null, winner: state === 'post' && +as > +hs },
+    venue: e.strVenue || '', city: e.strCity || '', note: e.intRound ? `الجولة ${e.intRound}` : '',
+    tv: e.strTVStation ? [{ name: e.strTVStation, region: '' }] : [], events: [],
+  };
+}
+
+/* ---------- واجهات عامة ---------- */
+const ymNow = () => { const d = new Date(); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1; };
+
+export async function leagueMonth(leagueId, ym /* 202612 */) {
+  const L = LEAGUE_MAP[leagueId];
+  if (!L) return [];
+  if (L.src === 'tsdb') return tsdbLeague(leagueId);
+  const cur = ymNow();
+  const ttl = ym < cur ? 12 * HOUR : ym === cur ? 10 * MIN : HOUR;
+  return cached(`m:${leagueId}:${ym}`, ttl, async () => {
+    const d = await getJSON(`${ESPN}${leagueId}/scoreboard?dates=${ym}&limit=500`);
+    return (d.events || []).map(e => fromEspn(e, leagueId));
+  });
+}
+
+// تحديث سريع لمباريات يوم واحد (للمباشر)
+export async function leagueDay(leagueId, ymd /* 20261129 */) {
+  const L = LEAGUE_MAP[leagueId];
+  if (!L || L.src === 'tsdb') return leagueMonth(leagueId);
+  return cached(`d:${leagueId}:${ymd}`, 40e3, async () => {
+    const d = await getJSON(`${ESPN}${leagueId}/scoreboard?dates=${ymd}`);
+    return (d.events || []).map(e => fromEspn(e, leagueId));
+  }, false);
+}
+
+async function tsdbLeague(leagueId) {
+  const L = LEAGUE_MAP[leagueId];
+  return cached(`t:${leagueId}`, 3 * HOUR, async () => {
+    const [n, p] = await Promise.allSettled([
+      tsdbJSON(`eventsnextleague.php?id=${L.tsdb}`),
+      tsdbJSON(`eventspastleague.php?id=${L.tsdb}`),
+    ]);
+    const evs = [...(n.value?.events || []), ...(p.value?.events || [])];
+    if (n.status === 'rejected' && p.status === 'rejected') throw n.reason;
+    const seen = new Set();
+    return evs.filter(e => e && !seen.has(e.idEvent) && seen.add(e.idEvent)).map(e => fromTsdb(e, leagueId));
+  });
+}
+
+export async function leagueTeams(leagueId) {
+  const L = LEAGUE_MAP[leagueId];
+  if (!L) return [];
+  return cached(`tm:${leagueId}`, 7 * 24 * HOUR, async () => {
+    if (L.src === 'tsdb') {
+      // الخطة المجانية تُرجع قائمة جزئية — نجمعها مع فرق المباريات، والبحث بالاسم يكمل الباقي
+      const d = await tsdbJSON(`search_all_teams.php?l=${encodeURIComponent(L.tsdbName || '')}`).catch(() => ({}));
+      const teams = (d.teams || []).filter(t => t.idLeague === L.tsdb || t.idLeague2 === L.tsdb).map(t => tsdbTeam(t, leagueId));
+      const ms = await tsdbLeague(leagueId).catch(() => []);
+      ms.forEach(m => [m.home, m.away].forEach(s => { if (s.id && !teams.some(t => t.id === s.id)) teams.push({ id: s.id, name: s.name, logo: s.logo, src: 'tsdb', league: leagueId }); }));
+      return teams;
+    }
+    // نقطة /teams لا تسمح بالطلب من المتصفح (CORS) — نجمع الفرق من جدول الترتيب ومباريات الأشهر القريبة
+    const teams = new Map();
+    const add = (id, name, logo) => { if (id && name && !teams.has(id)) teams.set(id, { id, name, logo: logo || '', src: 'espn', league: leagueId }); };
+    const st = await standings(leagueId).catch(() => null);
+    (st || []).forEach(g => g.rows.forEach(r => add(r.id, r.name, r.logo)));
+    const d = new Date(), ym = (o) => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + o, 1)); return x.getUTCFullYear() * 100 + x.getUTCMonth() + 1; };
+    const months = teams.size >= 8 ? [] : [0, -1, 1, -2, -3, -4];
+    const res = await Promise.allSettled(months.map(o => leagueMonth(leagueId, ym(o))));
+    res.forEach(r => (r.value || []).forEach(m => { add(m.home.id, m.home.name, m.home.logo); add(m.away.id, m.away.name, m.away.logo); }));
+    if (!teams.size) throw new Error('no teams'); // لا نخزّن قائمة فارغة
+    return [...teams.values()].sort((a, b) => a.name.localeCompare(b.name));
+  });
+}
+
+const tsdbTeam = (t, leagueId) => {
+  const known = Object.values(LEAGUE_MAP).find(l => l.tsdb && (l.tsdb === t.idLeague || l.tsdb === t.idLeague2));
+  return { id: t.idTeam, name: t.strTeam, logo: t.strBadge || t.strTeamBadge || '', src: 'tsdb', league: known?.id || leagueId };
+};
+
+// بحث بالاسم (للدوريات العربية ذات البيانات المحدودة)
+export async function searchTeams(q, leagueId) {
+  const key = q.trim().toLowerCase();
+  if (key.length < 3) return [];
+  return cached(`sq:${key}`, 24 * HOUR, async () => {
+    const d = await tsdbJSON(`searchteams.php?t=${encodeURIComponent(key)}`);
+    return (d.teams || []).filter(t => t.strSport === 'Soccer').map(t => tsdbTeam(t, leagueId));
+  });
+}
+
+export async function teamSchedule(team) {
+  return cached(`ts:${team.src}:${team.id}`, 20 * MIN, async () => {
+    if (team.src === 'tsdb') {
+      const [n, l] = await Promise.allSettled([tsdbJSON(`eventsnext.php?id=${team.id}`), tsdbJSON(`eventslast.php?id=${team.id}`)]);
+      const evs = [...(n.value?.events || []), ...(l.value?.results || l.value?.events || [])];
+      return evs.filter(Boolean).map(e => fromTsdb(e, team.league));
+    }
+    const base = `${ESPN}${team.league}/teams/${team.id}/schedule`;
+    const [f, r] = await Promise.allSettled([getJSON(base + '?fixture=true'), getJSON(base)]);
+    const out = [];
+    for (const res of [f, r]) for (const e of res.value?.events || []) {
+      const lg = e.league?.slug && LEAGUE_MAP[e.league.slug] ? e.league.slug : (e.league?.slug || team.league);
+      const m = fromEspn(e, lg);
+      if (!LEAGUE_MAP[lg]) m.leagueName = e.league?.name || '';
+      out.push(m);
+    }
+    if (!out.length && f.status === 'rejected') throw f.reason;
+    return out;
+  });
+}
+
+export async function standings(leagueId) {
+  const L = LEAGUE_MAP[leagueId];
+  if (!L || L.src === 'tsdb') return null;
+  return cached(`st:${leagueId}`, 30 * MIN, async () => {
+    const d = await getJSON(`${ESPN2}${leagueId}/standings`);
+    const groups = (d.children || [d]).map(g => ({
+      name: g.name || '',
+      rows: (g.standings?.entries || []).map(en => {
+        const s = Object.fromEntries((en.stats || []).map(x => [x.name, x.displayValue ?? x.value]));
+        return { id: en.team.id, name: en.team.displayName, logo: en.team.logos?.[0]?.href || '', rank: +s.rank || 0,
+          p: s.gamesPlayed, w: s.wins, d: s.ties, l: s.losses, gd: s.pointDifferential, pts: s.points, note: en.note?.color || '' };
+      }).sort((a, b) => a.rank - b.rank),
+    })).filter(g => g.rows.length);
+    return groups;
+  });
+}
+
+// يجمع كل الأحداث وينظّفها من التكرار
+export function dedupe(list) {
+  const m = new Map();
+  // الأحدث في القائمة يفوز (نضع بيانات المباشر في النهاية)، مع الإبقاء على الأهداف إن غابت
+  for (const x of list) {
+    const p = m.get(x.id);
+    if (!p) { m.set(x.id, x); continue; }
+    const rank = s => ({ pre: 0, off: 0, in: 1, post: 2 }[s] ?? 0);
+    const newer = rank(x.state) >= rank(p.state) ? x : p;
+    const other = newer === x ? p : x;
+    m.set(x.id, { ...newer, events: newer.events.length ? newer.events : other.events, tv: newer.tv.length ? newer.tv : other.tv });
+  }
+  return [...m.values()].sort((a, b) => new Date(a.date) - new Date(b.date));
+}
