@@ -5,7 +5,7 @@ const SUPABASE_URL = 'https://uakmtakkctlkjvuityug.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_qHWTZdtAJgTlYMmYuGq2mA_6nE8nX-J'; // مفتاح عام مخصص للتطبيقات (ليس سريًا)
 const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 const META = 'hadaf.sync.v1'; // { uid, cloudAt, sig }
-export const ENABLED = false; // يُفعَّل بعد تجهيز جدول hd_profiles وعنوان الرجوع في Supabase
+export const ENABLED = true;  // يُفعَّل بعد تجهيز جدول hd_profiles وعنوان الرجوع في Supabase
 
 let client = null, user = null, pushTimer = null, applying = false;
 const listeners = new Set();
