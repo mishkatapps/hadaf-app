@@ -353,3 +353,12 @@ img { display: block; }
   .score { font-size: 1.25rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ================= الحساب ================= */
+.btn.google { background: #fff; color: #1f1f1f; border-color: #dadce0; }
+.btn.google:hover { background: #f6f8fa; border-color: #c6c9cc; }
+.acc-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.acc-row > div { display: flex; flex-direction: column; min-width: 0; }
+.acc-row small { overflow: hidden; text-overflow: ellipsis; }
+.avatar { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--surface2); font-size: 1.4rem; flex: none; }
+.center { text-align: center; } .small { font-size: .78rem; }

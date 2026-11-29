@@ -2,12 +2,13 @@
 const KEY = 'hadaf.state.v1';
 
 const DEFAULTS = {
+  v: 2,
   onboarded: false,
   leagues: [],              // معرفات البطولات المتابعة
   teams: {},                // { teamKey: { id, src, league, name, logo } }
   theme: 'night',
   tz: 'auto',
-  digits: 'arab',           // arab = ٠١٢ ، latn = 012
+  digits: 'latn',           // latn = 012 (الافتراضي) ، arab = ٠١٢
   notify: { enabled: false, lead: 30, teams: true, results: true, kickoff: true },
   reminders: {},            // { matchId: { at, title, body } } تذكيرات يدوية
   notified: {},             // { key: ts } لمنع التكرار
@@ -20,7 +21,10 @@ const subs = new Set();
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s) return { ...DEFAULTS, ...s, notify: { ...DEFAULTS.notify, ...(s.notify || {}) } };
+    if (s) {
+      if (!s.v) { s.digits = 'latn'; s.v = 2; } // ترحيل: الأرقام الإنجليزية أصبحت الافتراضي
+      return { ...DEFAULTS, ...s, notify: { ...DEFAULTS.notify, ...(s.notify || {}) } };
+    }
   } catch {}
   return structuredClone(DEFAULTS);
 }

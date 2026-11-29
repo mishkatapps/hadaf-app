@@ -54,9 +54,14 @@ async function getJSON(url) {
 
 // TheSportsDB المجاني محدود بعدد الطلبات في الدقيقة — نرسلها بالتتابع
 let tsdbChain = Promise.resolve();
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 function tsdbJSON(path) {
-  const p = tsdbChain.then(() => getJSON(TSDB + path));
-  tsdbChain = p.catch(() => {}).then(() => new Promise(r => setTimeout(r, 1300)));
+  const p = tsdbChain.then(() => getJSON(TSDB + path).catch(async e => {
+    // تجاوز الحد يرجع 429 بلا ترويسة CORS فيظهر للمتصفح كـ "Failed to fetch" — ننتظر ونعيد مرة
+    if (/429|fetch|NetworkError|Load failed/i.test(e.message) && navigator.onLine !== false) { await sleep(15000); return getJSON(TSDB + path); }
+    throw e;
+  }));
+  tsdbChain = p.catch(() => {}).then(() => sleep(2500));
   return p;
 }
 
@@ -154,17 +159,36 @@ export async function leagueDay(leagueId, ymd /* 20261129 */) {
   }, false);
 }
 
+// الموسم الحالي للدوري
+async function tsdbSeason(L) {
+  return cached(`tsn:${L.id}`, 24 * HOUR, async () => {
+    const s = (await tsdbJSON(`lookupleague.php?id=${L.tsdb}`)).leagues?.[0]?.strCurrentSeason;
+    if (!s) throw new Error('no season');
+    return s;
+  });
+}
+// جولة كاملة من الدوري (كل المباريات)
+async function tsdbRound(L, season, r) {
+  return cached(`tr:${L.id}:${season}:${r}`, HOUR, async () =>
+    ((await tsdbJSON(`eventsround.php?id=${L.tsdb}&r=${r}&s=${encodeURIComponent(season)}`)).events || []).map(e => fromTsdb(e, L.id)));
+}
+
 async function tsdbLeague(leagueId) {
   const L = LEAGUE_MAP[leagueId];
-  return cached(`t:${leagueId}`, 3 * HOUR, async () => {
+  return cached(`t:${leagueId}`, 30 * MIN, async () => {
     const [n, p] = await Promise.allSettled([
       tsdbJSON(`eventsnextleague.php?id=${L.tsdb}`),
       tsdbJSON(`eventspastleague.php?id=${L.tsdb}`),
     ]);
-    const evs = [...(n.value?.events || []), ...(p.value?.events || [])];
     if (n.status === 'rejected' && p.status === 'rejected') throw n.reason;
-    const seen = new Set();
-    return evs.filter(e => e && !seen.has(e.idEvent) && seen.add(e.idEvent)).map(e => fromTsdb(e, leagueId));
+    const nextEv = n.value?.events || [], pastEv = p.value?.events || [];
+    const base = [...nextEv, ...pastEv].filter(Boolean);
+    // الجولة الحالية ← نجلب الجولة السابقة والحالية والقادمتين كاملة
+    const cur = +(nextEv[0]?.intRound || 0) || (+(pastEv[0]?.intRound || 0) + 1) || 0;
+    const season = await tsdbSeason(L).catch(() => base[0]?.strSeason || '');
+    const rounds = [];
+    if (cur && season) for (const r of [cur, cur - 1, cur + 1, cur + 2]) if (r >= 1) rounds.push(...await tsdbRound(L, season, r).catch(() => []));
+    return dedupe([...base.map(e => fromTsdb(e, leagueId)), ...rounds]);
   });
 }
 
@@ -173,12 +197,18 @@ export async function leagueTeams(leagueId) {
   if (!L) return [];
   return cached(`tm:${leagueId}`, 7 * 24 * HOUR, async () => {
     if (L.src === 'tsdb') {
-      // الخطة المجانية تُرجع قائمة جزئية — نجمعها مع فرق المباريات، والبحث بالاسم يكمل الباقي
-      const d = await tsdbJSON(`search_all_teams.php?l=${encodeURIComponent(L.tsdbName || '')}`).catch(() => ({}));
-      const teams = (d.teams || []).filter(t => t.idLeague === L.tsdb || t.idLeague2 === L.tsdb).map(t => tsdbTeam(t, leagueId));
-      const ms = await tsdbLeague(leagueId).catch(() => []);
+      // كل فرق الدوري من الجولة الأولى للموسم (جولة كاملة) + مباريات الجولات الحالية
+      const teams = [];
+      const season = await tsdbSeason(L).catch(() => '');
+      const r1 = season ? await tsdbRound(L, season, 1).catch(() => []) : [];
+      const ms = [...r1, ...await tsdbLeague(leagueId).catch(() => [])];
       ms.forEach(m => [m.home, m.away].forEach(s => { if (s.id && !teams.some(t => t.id === s.id)) teams.push({ id: s.id, name: s.name, logo: s.logo, src: 'tsdb', league: leagueId }); }));
-      return teams;
+      if (teams.length < 6) { // احتياطي: قائمة البحث الجزئية
+        const d = await tsdbJSON(`search_all_teams.php?l=${encodeURIComponent(L.tsdbName || '')}`).catch(() => ({}));
+        (d.teams || []).filter(t => t.idLeague === L.tsdb).forEach(t => { if (!teams.some(x => x.id === t.idTeam)) teams.push(tsdbTeam(t, leagueId)); });
+      }
+      if (!teams.length) throw new Error('no teams');
+      return teams.sort((a, b) => a.name.localeCompare(b.name));
     }
     // نقطة /teams لا تسمح بالطلب من المتصفح (CORS) — نجمع الفرق من جدول الترتيب ومباريات الأشهر القريبة
     const teams = new Map();

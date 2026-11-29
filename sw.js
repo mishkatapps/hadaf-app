@@ -1,9 +1,9 @@
 // Service Worker — يعمل بدون إنترنت، ويحدّث التطبيق تلقائيًا، ويرسل إشعارات الخلفية
 // عند نشر إصدار جديد: غيّر رقم VERSION هنا وفي js/app.js
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const SHELL = `hadaf-shell-${VERSION}`;
 const IMG = 'hadaf-img';
-const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js',
+const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js', 'js/sync.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 self.addEventListener('install', (e) => {
@@ -78,7 +78,7 @@ async function backgroundCheck() {
         const state = c.status?.type?.state;
         const key = 'e' + e.id;
         if (state === 'pre' && t - now < 3 * 3600e3 && t > now && !sent['pre:' + key] && !st.notified?.['pre:' + key]) {
-          const time = new Date(t).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+          const time = new Date(t).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
           await self.registration.showNotification(`⚽ اليوم: ${h} × ${a}`, { body: `الساعة ${time}`, tag: 'pre:' + key, icon: 'icons/icon-192.png', badge: 'icons/badge.png', dir: 'rtl', lang: 'ar', data: { id: key } });
           sent['pre:' + key] = now;
         }

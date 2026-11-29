@@ -137,7 +137,7 @@ export const TEAM_AR = {
   'ENPPI': 'إنبي', 'Smouha': 'سموحة', 'Al Ittihad Alexandria': 'الاتحاد السكندري', 'El Gouna': 'الجونة', 'Ceramica Cleopatra': 'سيراميكا كليوباترا',
   'Pharco': 'فاركو', 'Wadi Degla': 'وادي دجلة', "Tala'ea El Gaish": 'طلائع الجيش', 'El Mokawloon': 'المقاولون العرب', 'Arab Contractors': 'المقاولون العرب',
   'National Bank of Egypt': 'البنك الأهلي', 'ZED': 'زد', 'ZED FC': 'زد', 'Ghazl El Mahalla': 'غزل المحلة', 'Petrojet': 'بتروجت', 'El Gouna FC': 'الجونة',
-  'Haras El Hodoud': 'حرس الحدود', 'Kahraba Ismailia': 'كهرباء الإسماعيلية', 'Al Mokawloon Al Arab': 'المقاولون العرب',
+  'Haras El Hodoud': 'حرس الحدود', 'Al-Mokawloon al-Arab': 'المقاولون العرب', 'Abou Qir Fertilizers': 'أبو قير للأسمدة', 'Asyut Petroleum': 'بترول أسيوط', 'El Qanah': 'القناة', 'Aswan SC': 'أسوان', 'Aswan': 'أسوان', 'El Dakhleya': 'الداخلية', 'Misr Lel Makkasa': 'مصر المقاصة', 'Ittihad Alexandria': 'الاتحاد السكندري', 'Tala'ea El Gaish': 'طلائع الجيش', 'Kahraba Ismailia': 'كهرباء الإسماعيلية', 'Al Mokawloon Al Arab': 'المقاولون العرب',
   // شمال أفريقيا
   'Wydad Casablanca': 'الوداد', 'Wydad AC': 'الوداد', 'Raja Casablanca': 'الرجاء', 'Raja CA': 'الرجاء', 'AS FAR': 'الجيش الملكي', 'RS Berkane': 'نهضة بركان',
   'Esperance de Tunis': 'الترجي', 'Espérance de Tunis': 'الترجي', 'Etoile du Sahel': 'النجم الساحلي', 'Club Africain': 'الإفريقي', 'CS Sfaxien': 'الصفاقسي',

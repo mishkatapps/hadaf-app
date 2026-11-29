@@ -2,8 +2,9 @@ import { REGIONS, LEAGUES, LEAGUE_MAP, DEFAULT_LEAGUES, THEMES, TIMEZONES, TEAM_
 import * as api from './api.js';
 import * as store from './store.js';
 import * as notify from './notify.js';
+import * as sync from './sync.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -352,9 +353,10 @@ function renderSettings(el) {
   const perm = notify.permission();
   const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   el.innerHTML = `
+  ${sync.ENABLED ? accountCard() : ''}
   <section class="card"><h3>🎨 المظهر</h3>
     <div class="themes">${THEMES.map(t => `<button class="theme${s.theme === t.id ? ' on' : ''}" data-act="theme" data-t="${t.id}"><span class="sw" style="background:linear-gradient(135deg, ${t.sw[0]} 55%, ${t.sw[1]} 55%)"></span>${t.name}</button>`).join('')}</div>
-    <label class="row"><span>الأرقام</span><select data-act="digits"><option value="arab" ${s.digits === 'arab' ? 'selected' : ''}>عربية ١٢٣</option><option value="latn" ${s.digits === 'latn' ? 'selected' : ''}>لاتينية 123</option></select></label>
+    <label class="row"><span>الأرقام</span><select data-act="digits"><option value="latn" ${s.digits === 'latn' ? 'selected' : ''}>إنجليزية 123</option><option value="arab" ${s.digits === 'arab' ? 'selected' : ''}>عربية ١٢٣</option></select></label>
     <label class="row"><span>المنطقة الزمنية</span><select data-act="tz">${TIMEZONES.map(([v, n]) => `<option value="${v}" ${s.tz === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   </section>
 
@@ -390,6 +392,19 @@ function renderSettings(el) {
     <p class="muted">«هدف» تطبيق مجاني لمواعيد ونتائج المباريات. مصادر البيانات: ESPN و TheSportsDB. القنوات الناقلة عربيًا تقديرية حسب حقوق البث المعروفة وقد تختلف، أما القنوات الدولية فتأتي من المصدر مباشرة.</p>
   </section>`;
 }
+
+function accountCard() {
+  const p = sync.profile();
+  if (!p) return `<section class="card account"><h3>👤 حسابك</h3>
+    <p class="muted">سجّل الدخول بحساب جوجل لتُحفظ فرقك وبطولاتك وإعداداتك في حسابك، وتجدها كما هي على هاتفك وحاسبك وأي جهاز جديد.</p>
+    <button class="btn google block" data-act="signin">${GOOGLE_G} تسجيل الدخول بحساب جوجل</button></section>`;
+  return `<section class="card account"><h3>👤 حسابك</h3>
+    <div class="acc-row">${p.avatar ? `<img class="avatar" src="${esc(p.avatar)}" alt="" referrerpolicy="no-referrer">` : '<span class="avatar">👤</span>'}
+      <div><b>${esc(p.name)}</b><small class="muted">${esc(p.email || '')}</small></div></div>
+    <p class="ok">☁️ اختياراتك محفوظة في حسابك وتتزامن تلقائيًا</p>
+    <button class="btn" data-act="signout">تسجيل الخروج</button></section>`;
+}
+const GOOGLE_G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 
 /* ======================= لوحة جانبية (الحاسب) ======================= */
 function renderSide() {
@@ -503,7 +518,9 @@ function drawOnboarding() {
   if (obStep === 0) ob.innerHTML = `<div class="ob-hero"><div class="brand-mark big">⚽</div><h1>أهلًا بك في «هدف»</h1>
       <p>مواعيد مباريات فرقك ومنتخبك، النتائج لحظة بلحظة، والقنوات الناقلة — في مكان واحد.</p>
       <ul class="ob-feats"><li>🌍 بطولات أوروبا وأفريقيا وآسيا وأمريكا اللاتينية والدوريات العربية</li><li>🔴 نتائج مباشرة</li><li>📺 القنوات الناقلة</li><li>🔔 تنبيهات قبل المباريات</li><li>🎨 ثيمات متعددة</li></ul></div>
-      ${dots}<button class="btn primary block lg" data-act="obnext">لنبدأ</button>`;
+      ${dots}<button class="btn primary block lg" data-act="obnext">لنبدأ</button>
+      ${!sync.ENABLED ? '' : sync.profile() ? `<p class="ok center">☁️ مسجّل باسم ${esc(sync.profile().name)}</p>` : `<button class="btn google block lg" data-act="signin">${GOOGLE_G} لديك حساب؟ الدخول بجوجل لاستعادة اختياراتك</button>
+      <p class="muted center small">التسجيل اختياري — يحفظ فرقك في حسابك لتجدها على أي جهاز.</p>`}`;
   if (obStep === 1) ob.innerHTML = `<h2>1. اختر البطولات والدول</h2><p class="muted">اخترنا لك بعض البطولات الشائعة — عدّل كما تشاء.</p>
       <input class="search" type="search" placeholder="ابحث عن بطولة أو دولة…" data-act="lgsearch">
       <div id="lgList">${leagueChooser()}</div>
@@ -607,6 +624,15 @@ document.addEventListener('click', async (ev) => {
     location.hash = '#/matches'; location.reload(); return;
   }
   if (act === 'refresh') { a.classList.add('spin'); DB.clear(); loadedMonths.clear(); Object.keys(localStorage).filter(k => k.startsWith('c:m:') || k.startsWith('c:ts:') || k.startsWith('c:t:')).forEach(k => localStorage.removeItem(k)); await render(); a.classList.remove('spin'); toast('تم التحديث'); return; }
+  if (act === 'signin') {
+    a.disabled = true; toast('جارٍ فتح صفحة جوجل…');
+    try { await sync.signIn(); } catch (e) { a.disabled = false; toast('تعذّر تسجيل الدخول، حاول مرة أخرى', 3500); }
+    return;
+  }
+  if (act === 'signout') {
+    if (!confirm('تسجيل الخروج؟ ستبقى اختياراتك على هذا الجهاز ومحفوظة في حسابك.')) return;
+    await sync.signOut(); toast('تم تسجيل الخروج'); render(); return;
+  }
   if (act === 'obnext') { obStep++; return drawOnboarding(); }
   if (act === 'obback') { obStep = Math.max(0, obStep - 1); return drawOnboarding(); }
   if (act === 'obdone') { store.set({ onboarded: true }); $('#onboard').classList.remove('open'); location.hash = '#/matches'; render(); boot2(); return; }
@@ -692,6 +718,19 @@ function boot2() {
   liveTimer = setInterval(liveTick, 60e3);
   setTimeout(liveTick, 4000);
 }
+
+sync.onChange((type) => {
+  if (type === 'synced') {
+    applyTheme();
+    if (S().onboarded && $('#onboard.open')) { $('#onboard').classList.remove('open'); toast(`☁️ أهلًا ${sync.profile()?.name || ''} — تم استعادة اختياراتك`, 3000); }
+    else if ($('#onboard.open')) drawOnboarding();
+    DB.clear(); loadedMonths.clear();
+    render(); if (S().onboarded) boot2();
+  }
+  if (type === 'error') toast('تعذّرت مزامنة حسابك — ستبقى اختياراتك على هذا الجهاز', 3500);
+  if (type === 'signedout' && route().view === 'settings') render();
+});
+sync.init();
 
 applyTheme();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
