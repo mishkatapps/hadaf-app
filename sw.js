@@ -1,6 +1,6 @@
 // Service Worker — يعمل بدون إنترنت، ويحدّث التطبيق تلقائيًا، ويرسل إشعارات الخلفية
 // عند نشر إصدار جديد: غيّر رقم VERSION هنا وفي js/app.js
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 const SHELL = `hadaf-shell-${VERSION}`;
 const IMG = 'hadaf-img';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js', 'js/sync.js',
@@ -24,7 +24,9 @@ self.addEventListener('fetch', (e) => {
 
   // ملفات التطبيق: الشبكة أولًا (لتصل التحديثات فورًا) ثم النسخة المخزنة عند انقطاع الإنترنت
   if (url.origin === location.origin) {
-    e.respondWith(fetch(req).then(res => {
+    // cache:'no-cache' يتجاوز ذاكرة المتصفح (10 دقائق على GitHub Pages) فيصل كل تحديث فورًا
+    const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req, { cache: 'no-cache' });
+    e.respondWith(fresh.then(res => {
       if (res.ok) { const cp = res.clone(); caches.open(SHELL).then(c => c.put(req, cp)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));

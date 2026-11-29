@@ -4,7 +4,7 @@ import * as store from './store.js';
 import * as notify from './notify.js';
 import * as sync from './sync.js';
 
-export const VERSION = '1.2.1';
+export const VERSION = '1.2.2';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
