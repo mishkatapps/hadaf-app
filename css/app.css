@@ -151,11 +151,12 @@ img { display: block; }
 .match:active { transform: scale(.99); }
 .match.mine { border-inline-start: 3px solid var(--accent); }
 .match.s-in { border-color: color-mix(in srgb, var(--live) 50%, var(--border)); }
-.match .side { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.match .side { display: flex; align-items: center; gap: 10px; min-width: 0; position: relative; }
 .match .side.away { flex-direction: row-reverse; }
-.match .tn { font-weight: 700; font-size: .92rem; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+/* الاسم كاملًا: يلتف بين الكلمات فقط، ولا تنكسر الكلمة ولا تُقص بـ "..." */
+.match .tn { font-weight: 700; font-size: .92rem; line-height: 1.3; white-space: normal; word-break: keep-all; overflow-wrap: normal; hyphens: none; min-width: 0; }
 .match.s-post .tn:not(.w) { color: var(--muted); font-weight: 600; }
-.star { color: var(--accent); font-size: .8rem; }
+.star { color: var(--accent); font-size: .8rem; flex: none; }
 .mid { text-align: center; min-width: 78px; }
 .ko { font-weight: 800; font-size: 1.05rem; background: var(--surface2); border-radius: 10px; padding: 4px 10px; display: inline-block; }
 .score { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; font-size: 1.45rem; letter-spacing: .5px; }
@@ -362,3 +363,13 @@ img { display: block; }
 .acc-row small { overflow: hidden; text-overflow: ellipsis; }
 .avatar { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--surface2); font-size: 1.4rem; flex: none; }
 .center { text-align: center; } .small { font-size: .78rem; }
+
+/* الهاتف: الشعار فوق والاسم تحته بعرض العمود كاملًا */
+@media (max-width: 560px) {
+  .match { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; }
+  .match .side, .match .side.away { flex-direction: column; justify-content: flex-start; text-align: center; gap: 6px; }
+  .match .tn { font-size: .86rem; }
+  .match .star { position: absolute; top: -2px; inset-inline-start: calc(50% + 12px); font-size: .75rem; }
+  .match .mid { align-self: center; min-width: 70px; }
+  .match .ko { font-size: .98rem; padding: 3px 8px; }
+}
