@@ -1,9 +1,9 @@
 // Service Worker — يعمل بدون إنترنت، ويحدّث التطبيق تلقائيًا، ويرسل إشعارات الخلفية
 // عند نشر إصدار جديد: غيّر رقم VERSION هنا وفي js/app.js
-const VERSION = '1.2.2';
+const VERSION = '1.3.0';
 const SHELL = `hadaf-shell-${VERSION}`;
 const IMG = 'hadaf-img';
-const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js', 'js/sync.js',
+const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js', 'js/sync.js', 'data/teams-ar.json',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 self.addEventListener('install', (e) => {

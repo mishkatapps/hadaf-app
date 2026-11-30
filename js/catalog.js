@@ -162,7 +162,34 @@ export const TEAM_AR = {
   'Austria': 'النمسا', 'Norway': 'النرويج', 'Sweden': 'السويد', 'Serbia': 'صربيا', 'Ukraine': 'أوكرانيا', 'Czechia': 'التشيك', 'Hungary': 'المجر',
 };
 
-export const teamName = (n) => TEAM_AR[n] || TEAM_AR[n?.replace(/ FC$| SC$/,'')] || n;
+// القاموس الكامل (data/teams-ar.json) يُحمَّل عند البدء؛ الأسماء المكتوبة يدويًا أعلاه لها الأولوية
+const STOPW = new Set(['fc', 'sc', 'cf', 'ac', 'cd', 'ca', 'cs', 'as', 'us', 'rc', 'sd', 'ud', 'afc', 'sk', 'fk', 'club', 'de', 'the']);
+const nkey = (n = '') => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9\s]/g, ' ')
+  .split(/\s+/).filter(w => w && !STOPW.has(w)).join(' ');
+const NORM = new Map(); // اسم مُطبَّع ← الاسم العربي (لمطابقة "CD Primeiro de Agosto" مع "Primeiro de Agosto")
+const indexName = (k, v) => { const n = nkey(k); if (n && !NORM.has(n)) NORM.set(n, v); };
+export function addNames(dict) {
+  for (const k in TEAM_AR) indexName(k, TEAM_AR[k]);
+  for (const k in dict) { if (!(k in TEAM_AR)) TEAM_AR[k] = dict[k]; indexName(k, TEAM_AR[k]); }
+}
+const stripSuffix = (n) => n?.replace(/\s+(FC|SC|CF|AC|CD|SK|FK|AFC)$/, '').replace(/^(FC|CD|CA|AC|SC|AS)\s+/, '');
+const base = (n) => TEAM_AR[n] || TEAM_AR[stripSuffix(n)] || NORM.get(nkey(n));
+// أنماط عامة: فرق الشباب، والمباريات التي لم يتحدد طرفاها بعد
+const PATTERNS = [
+  [/^(.+?) U-?(17|19|20|21|23)$/, (m, t, a) => `${teamName(t)} تحت ${a} سنة`],
+  [/^Group ([A-L]) Winner$/, (m, g) => `متصدر المجموعة ${g}`],
+  [/^Group ([A-L]) 2nd Place$/, (m, g) => `وصيف المجموعة ${g}`],
+  [/^3rd Place Group ([A-L/]+)$/, (m, g) => `ثالث المجموعة ${g}`],
+  [/^Round of (\d+) (\d+) Winner$/, (m, r, i) => `الفائز ${i} من دور الـ${r}`],
+  [/^(Quarterfinal|Semifinal) (\d+) (Winner|Loser)$/, (m, r, i, w) => `${w === 'Winner' ? 'الفائز' : 'الخاسر'} من ${r === 'Semifinal' ? 'نصف النهائي' : 'ربع النهائي'} ${i}`],
+  [/^TBD.*$/, () => 'يُحدد لاحقًا'],
+];
+export function teamName(n) {
+  if (!n) return n;
+  const b = base(n); if (b) return b;
+  for (const [re, f] of PATTERNS) { const m = n.match(re); if (m) return f(...m); }
+  return n;
+}
 
 export const TIMEZONES = [
   ['auto', 'توقيت جهازي'], ['Africa/Cairo', 'القاهرة'], ['Asia/Riyadh', 'الرياض / الكويت / الدوحة'], ['Asia/Dubai', 'دبي / مسقط'],

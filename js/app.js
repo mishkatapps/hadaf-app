@@ -1,10 +1,10 @@
-import { REGIONS, LEAGUES, LEAGUE_MAP, DEFAULT_LEAGUES, THEMES, TIMEZONES, TEAM_AR, teamName } from './catalog.js';
+import { REGIONS, LEAGUES, LEAGUE_MAP, DEFAULT_LEAGUES, THEMES, TIMEZONES, TEAM_AR, teamName, addNames } from './catalog.js';
 import * as api from './api.js';
 import * as store from './store.js';
 import * as notify from './notify.js';
 import * as sync from './sync.js';
 
-export const VERSION = '1.2.2';
+export const VERSION = '1.3.0';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -60,18 +60,27 @@ function toast(msg, ms = 2600) {
 /* ======================= مخزن المباريات ======================= */
 const DB = new Map();
 // مطابقة الفرق بين المصدرين بالاسم (المعرّفات تختلف بين ESPN و TheSportsDB)
-const norm = (n = '') => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-  .replace(/(fc|sc|cf|ac|club|sporting club|al|el)|[-'.]/g, ' ').replace(/\s+/g, ' ').trim();
-const xkey = (m) => `${ymdUTC(m.date)}|${norm(m.home.name)}|${norm(m.away.name)}`;
-const XK = new Map(); // مفتاح المباراة ← معرّف نسخة ESPN
+const STOP = new Set(['fc', 'sc', 'cf', 'ac', 'cd', 'cs', 'as', 'us', 'rc', 'sd', 'ud', 'afc', 'club', 'sporting', 'al', 'el', 'de', 'the']);
+const words = (n = '') => n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ')
+  .split(/\s+/).filter(w => w && !STOP.has(w));
+const norm = (n) => words(n).join(' ');
+// نفس الفريق؟ تطابق تام أو تشابه كبير في الكلمات ("CD Primeiro de Agosto" = "Primeiro de Agosto")
+function sameTeam(a, b) {
+  const A = words(a), B = words(b);
+  if (!A.length || !B.length) return false;
+  if (A.join(' ') === B.join(' ')) return true;
+  const common = A.filter(w => B.includes(w)).length;
+  return common / Math.min(A.length, B.length) >= 0.75;
+}
+// نفس المباراة من مصدرين مختلفين: فارق أقل من 6 ساعات ونفس الفريقين
+const sameMatch = (a, b) => a.src !== b.src && Math.abs(new Date(a.date) - new Date(b.date)) < 6 * 3600e3
+  && sameTeam(a.home.name, b.home.name) && sameTeam(a.away.name, b.away.name);
 function addMatches(list) {
   if (!list?.length) return;
   for (const m of api.dedupe([...list.map(x => DB.get(x.id)).filter(Boolean), ...list])) {
-    const k = xkey(m);
     if (m.src === 'espn') {
-      XK.set(k, m.id);
-      for (const [id, o] of DB) if (o.src === 'tsdb' && xkey(o) === k) DB.delete(id);
-    } else if (XK.has(k) && DB.has(XK.get(k))) continue; // نفضّل نسخة ESPN الأغنى
+      for (const [id, o] of DB) if (o.src === 'tsdb' && sameMatch(o, m)) DB.delete(id);
+    } else if ([...DB.values()].some(o => o.src === 'espn' && sameMatch(o, m))) continue; // نفضّل نسخة ESPN الأغنى
     DB.set(m.id, m);
   }
 }
@@ -227,8 +236,8 @@ async function renderMatches(el) {
 }
 
 /* ======================= فرقي ======================= */
-const sideOf = (m, t) => (m.src === t.src && m.home.id === t.id) || norm(m.home.name) === norm(t.name) ? 'home'
-  : (m.src === t.src && m.away.id === t.id) || norm(m.away.name) === norm(t.name) ? 'away' : null;
+const sideOf = (m, t) => (m.src === t.src && m.home.id === t.id) || sameTeam(m.home.name, t.name) ? 'home'
+  : (m.src === t.src && m.away.id === t.id) || sameTeam(m.away.name, t.name) ? 'away' : null;
 function teamSummary(t) {
   const ms = [...DB.values()].filter(m => sideOf(m, t));
   const next = ms.filter(m => m.state === 'pre' || m.state === 'in').sort((a, b) => new Date(a.date) - new Date(b.date))[0];
@@ -730,6 +739,8 @@ sync.onChange((type) => {
   if (type === 'error') toast('تعذّرت مزامنة حسابك — ستبقى اختياراتك على هذا الجهاز', 3500);
   if (type === 'signedout' && route().view === 'settings') render();
 });
+// قاموس أسماء الفرق بالعربية (ننتظره حتى ثانيتين قبل أول عرض)
+await Promise.race([fetch('data/teams-ar.json').then(r => r.json()).then(addNames).catch(() => {}), new Promise(r => setTimeout(r, 2000))]);
 sync.init();
 
 applyTheme();
