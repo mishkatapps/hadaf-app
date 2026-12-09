@@ -59,6 +59,21 @@ export function check(matches, isMine) {
   const lead = (s.notify.lead || 30) * 60e3;
   const lastSeen = { ...s.lastSeen };
   let changed = false;
+  // ملخص صباحي: مباريات فرقي اليوم (مرة واحدة يوميًا بعد الثامنة صباحًا)
+  if (s.notify.teams && isMine) {
+    const ymd = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: s.tz === 'auto' ? undefined : s.tz }).format(d);
+    const day = ymd(new Date());
+    const hour = +new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: s.tz === 'auto' ? undefined : s.tz }).format(new Date());
+    if (hour >= 8 && !s.notified['day:' + day]) {
+      const todays = matches.filter(m => m.state === 'pre' && isMine(m) && ymd(new Date(m.date)) === day && new Date(m.date) > now)
+        .sort((a, b) => new Date(a.date) - new Date(b.date));
+      if (todays.length) {
+        show(todays.length === 1 ? '⚽ مباراة فريقك اليوم' : `⚽ ${todays.length} مباريات لفرقك اليوم`,
+          todays.slice(0, 4).map(m => `${fmtTime(new Date(m.date))} — ${matchTitle(m)}`).join('\n'), 'day:' + day, { id: todays[0].id });
+        mark('day:' + day);
+      }
+    }
+  }
   for (const m of matches) {
     const followed = s.notify.teams && (isMine ? isMine(m) : (store.isFollowedTeam(m.src, m.home.id) || store.isFollowedTeam(m.src, m.away.id)));
     const manual = !!s.reminders[m.id];

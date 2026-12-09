@@ -1,13 +1,14 @@
 // Service Worker — يعمل بدون إنترنت، ويحدّث التطبيق تلقائيًا، ويرسل إشعارات الخلفية
 // عند نشر إصدار جديد: غيّر رقم VERSION هنا وفي js/app.js
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const SHELL = `hadaf-shell-${VERSION}`;
 const IMG = 'hadaf-img';
-const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js', 'js/sync.js', 'data/teams-ar.json',
+const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js', 'js/sync.js', 'js/leagueinfo.js', 'data/teams-ar.json', 'data/logos.json',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache:'reload' يتجاوز ذاكرة المتصفح فنخزّن ملفات هذا الإصدار بالضبط
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -22,8 +23,14 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // ملفات التطبيق: الشبكة أولًا (لتصل التحديثات فورًا) ثم النسخة المخزنة عند انقطاع الإنترنت
+  // ملفات التطبيق: من المخزن فورًا (بدء سريع). كل إصدار جديد يُثبَّت بملفاته كاملة ثم يعيد التطبيق تحميل نفسه تلقائيًا
   if (url.origin === location.origin) {
+    const path = url.pathname.slice(new URL(self.registration.scope).pathname.length);
+    if (req.mode === 'navigate' || FILES.includes(path || './')) {
+      e.respondWith(caches.open(SHELL).then(c => c.match(req.mode === 'navigate' ? 'index.html' : req, { ignoreSearch: true }))
+        .then(hit => hit || fetch(req)).catch(() => fetch(req)));
+      return;
+    }
     // cache:'no-cache' يتجاوز ذاكرة المتصفح (10 دقائق على GitHub Pages) فيصل كل تحديث فورًا
     const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req, { cache: 'no-cache' });
     e.respondWith(fresh.then(res => {
@@ -61,13 +68,35 @@ async function writeSent(obj) {
 async function backgroundCheck() {
   const st = await readState();
   if (!st?.notify?.enabled) return;
-  const teams = Object.values(st.teams || {}).filter(t => t.src === 'espn');
-  if (!teams.length) return;
+  const all = Object.values(st.teams || {});
+  const teams = all.filter(t => t.src === 'espn');
+  if (!all.length) return;
   const leagues = [...new Set(teams.map(t => t.league))];
   const ids = new Set(teams.map(t => String(t.id)));
   const sent = await readSent();
   const now = Date.now();
   const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const note = (title, body, tag, id) => self.registration.showNotification(title, { body, tag, icon: 'icons/icon-192.png', badge: 'icons/badge.png', dir: 'rtl', lang: 'ar', data: { id } });
+  const timeAr = (t) => new Date(t).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+  // فرق TheSportsDB (الدوري المصري وغيره): المباراة القادمة والنتيجة الأخيرة
+  for (const t of all.filter(x => x.src === 'tsdb')) {
+    try {
+      const base = 'https://www.thesportsdb.com/api/v1/json/123/';
+      const [n, l] = await Promise.all([fetch(`${base}eventsnext.php?id=${t.id}`).then(r => r.json()).catch(() => ({})), fetch(`${base}eventslast.php?id=${t.id}`).then(r => r.json()).catch(() => ({}))]);
+      for (const e of [...(n.events || []), ...(l.results || [])]) {
+        let iso = e.strTimestamp ? e.strTimestamp.replace(' ', 'T') : `${e.dateEvent}T${(e.strTime || '00:00:00').slice(0, 8)}`;
+        if (!/[zZ]|[+-]\d\d:?\d\d$/.test(iso)) iso += 'Z';
+        const tt = Date.parse(iso), key = 't' + e.idEvent, title = `${e.strHomeTeam} × ${e.strAwayTeam}`;
+        const done = /FT|AET|PEN|FINISHED/i.test(e.strStatus || '') && e.intHomeScore != null;
+        if (!done && tt > now && tt - now < 3 * 3600e3 && !sent['pre:' + key] && !st.notified?.['pre:' + key]) {
+          await note(`⚽ اليوم: ${title}`, `الساعة ${timeAr(tt)}`, 'pre:' + key, key); sent['pre:' + key] = now;
+        }
+        if (done && now - tt < 8 * 3600e3 && st.notify.results && !sent['ft:' + key] && !st.notified?.['ft:' + key]) {
+          await note(`🏁 ${e.strHomeTeam} ${e.intHomeScore} - ${e.intAwayScore} ${e.strAwayTeam}`, 'النتيجة النهائية', 'ft:' + key, key); sent['ft:' + key] = now;
+        }
+      }
+    } catch {}
+  }
   for (const lg of leagues) {
     try {
       const d = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/scoreboard?dates=${ymd}`)).json();

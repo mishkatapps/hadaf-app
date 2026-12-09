@@ -3,8 +3,9 @@ import * as api from './api.js';
 import * as store from './store.js';
 import * as notify from './notify.js';
 import * as sync from './sync.js';
+import { LEAGUE_INFO } from './leagueinfo.js';
 
-export const VERSION = '1.3.1';
+export const VERSION = '1.4.0';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -28,6 +29,16 @@ const dayLabel = (ymd) => {
   return new Intl.DateTimeFormat(loc(), { timeZone: 'UTC', weekday: 'long' }).format(new Date(ymd + 'T12:00:00Z'));
 };
 const dayNum = (ymd) => new Intl.DateTimeFormat(loc(), { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(ymd + 'T12:00:00Z'));
+// لون اليوم: اليوم بلون التطبيق، والمستقبل بتدرّج أخضر، والماضي بتدرّج بنفسجي — يخفت كلما ابتعد اليوم
+const dayOffset = (ymd) => Math.round((Date.parse(ymd + 'T12:00:00Z') - Date.parse(today() + 'T12:00:00Z')) / 864e5);
+function dayStyle(ymd) {
+  const o = dayOffset(ymd);
+  if (o === 0) return '--dc:var(--accent);--dk:var(--accent-ink);--dp:22%';
+  const n = Math.min(Math.abs(o), 7);
+  const hue = o > 0 ? 150 : 265;                 // أخضر للقادم، بنفسجي للماضي
+  const light = 42 + n * 3, sat = 72 - n * 5;     // الأقرب أعمق لونًا
+  return `--dc:hsl(${hue} ${sat}% ${light}%);--dk:#fff;--dp:${Math.max(6, 24 - n * 3)}%`;
+}
 const fullDate = (d) => fmt(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 function flagOf(f = '') {
@@ -47,7 +58,40 @@ function logo(url, size = 64) {
 }
 function teamLogo(t, size = 64, cls = 'tlogo') {
   const initial = esc((teamName(t.name) || '?').trim().charAt(0));
-  return `<span class="${cls}">${t.logo ? `<img src="${esc(logo(t.logo, size))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<i>${initial}</i></span>`;
+  const url = t.logo || logoFor(t.name);
+  if (!url && t.name) wantLogo(t.name);
+  return `<span class="${cls}" data-n="${esc(norm(t.name))}" data-s="${size}">${url ? `<img src="${esc(logo(url, size))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<i>${initial}</i></span>`;
+}
+
+/* ---------- الشعارات المفقودة ---------- */
+// نتعلم الشعار من أي مصدر ظهر فيه الفريق (ESPN أو TheSportsDB أو فرقي)، ثم نبحث عن الباقي بالاسم
+const LOGOS = new Map();
+const learnLogo = (name, url) => { const k = norm(name); if (k && url && !LOGOS.has(k)) LOGOS.set(k, url); };
+const logoFor = (name) => LOGOS.get(norm(name)) || '';
+const missing = new Map(); // norm → الاسم الأصلي
+const triedLogo = new Set();
+let logoTimer;
+function wantLogo(name) {
+  const k = norm(name); if (!k || triedLogo.has(k)) return;
+  missing.set(k, name);
+  clearTimeout(logoTimer); logoTimer = setTimeout(fillLogos, 1200);
+}
+async function fillLogos() {
+  // البحث المباشر لفرقي المفضلة فقط (الباقي من ملف data/logos.json) — TheSportsDB محدود الطلبات
+  const mineSet = followedNames();
+  for (const k of missing.keys()) if (!mineSet.has(k)) missing.delete(k);
+  const queue = [...missing.entries()].slice(0, 6);
+  for (const [k, name] of queue) {
+    missing.delete(k); triedLogo.add(k);
+    const url = await api.findLogo(name, sameTeam).catch(() => { triedLogo.delete(k); return ''; });
+    if (!url) continue;
+    learnLogo(name, url);
+    document.querySelectorAll(`.tlogo[data-n="${CSS.escape(k)}"]`).forEach(el => {
+      if (el.querySelector('img')) return;
+      el.insertAdjacentHTML('afterbegin', `<img src="${esc(logo(url, +el.dataset.s || 64))}" alt="" onerror="this.remove()">`);
+    });
+  }
+  if (missing.size) { clearTimeout(logoTimer); logoTimer = setTimeout(fillLogos, 1500); }
 }
 
 const toastEl = () => $('#toast');
@@ -61,8 +105,15 @@ function toast(msg, ms = 2600) {
 const DB = new Map();
 // مطابقة الفرق بين المصدرين بالاسم (المعرّفات تختلف بين ESPN و TheSportsDB)
 const STOP = new Set(['fc', 'sc', 'cf', 'ac', 'cd', 'cs', 'as', 'us', 'rc', 'sd', 'ud', 'afc', 'club', 'sporting', 'al', 'el', 'de', 'the']);
-const words = (n = '') => n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ')
-  .split(/\s+/).filter(w => w && !STOP.has(w));
+const WORDS = new Map();
+const words = (n = '') => {
+  let w = WORDS.get(n);
+  if (!w) {
+    w = n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(x => x && !STOP.has(x));
+    WORDS.set(n, w);
+  }
+  return w;
+};
 const norm = (n) => words(n).join(' ');
 // نفس الفريق؟ تطابق تام أو تشابه كبير في الكلمات ("CD Primeiro de Agosto" = "Primeiro de Agosto")
 function sameTeam(a, b) {
@@ -72,16 +123,35 @@ function sameTeam(a, b) {
   const common = A.filter(w => B.includes(w)).length;
   return common / Math.min(A.length, B.length) >= 0.75;
 }
-// نفس المباراة من مصدرين مختلفين: فارق أقل من 6 ساعات ونفس الفريقين
-const sameMatch = (a, b) => a.src !== b.src && Math.abs(new Date(a.date) - new Date(b.date)) < 6 * 3600e3
-  && sameTeam(a.home.name, b.home.name) && sameTeam(a.away.name, b.away.name);
+const sharesWord = (a, b) => { const B = words(b); return words(a).some(w => B.includes(w)); };
+const tOf = (m) => (m._t ??= Date.parse(m.date));
+// نفس المباراة مكررة (من مصدرين، أو بمعرّفين مختلفين):
+// - نفس الفريقين (ولو انعكس صاحب الأرض) بفارق أقل من 6 ساعات
+// - أو فريق مطابق تمامًا والخصم مكتوب بشكل مختلف ("ASKO Kara" / "ASC Kara") بفارق أقل من 3 ساعات — الفريق لا يلعب مباراتين معًا
+function sameMatch(a, b) {
+  if (a.id === b.id) return false;
+  const dt = Math.abs(tOf(a) - tOf(b));
+  if (dt >= 6 * 3600e3) return false;
+  const H = sameTeam(a.home.name, b.home.name), A = sameTeam(a.away.name, b.away.name);
+  if (H && A) return true;
+  if (sameTeam(a.home.name, b.away.name) && sameTeam(a.away.name, b.home.name)) return true;
+  if (dt >= 3 * 3600e3) return false;
+  const sameLg = a.league === b.league;
+  return (H && (sameLg || sharesWord(a.away.name, b.away.name))) || (A && (sameLg || sharesWord(a.home.name, b.home.name)));
+}
+// أي النسختين نُبقي: ESPN أغنى بالبيانات، ومن نفس المصدر الأحدث وصولًا
+const keepOld = (o, m) => o.src !== m.src && o.src === 'espn';
 function addMatches(list) {
   if (!list?.length) return;
   for (const m of api.dedupe([...list.map(x => DB.get(x.id)).filter(Boolean), ...list])) {
-    if (m.src === 'espn') {
-      for (const [id, o] of DB) if (o.src === 'tsdb' && sameMatch(o, m)) DB.delete(id);
-    } else if ([...DB.values()].some(o => o.src === 'espn' && sameMatch(o, m))) continue; // نفضّل نسخة ESPN الأغنى
-    DB.set(m.id, m);
+    learnLogo(m.home.name, m.home.logo); learnLogo(m.away.name, m.away.logo);
+    let skip = false;
+    for (const [id, o] of DB) {
+      if (id === m.id || Math.abs(tOf(o) - tOf(m)) >= 6 * 3600e3 || !sameMatch(o, m)) continue;
+      if (keepOld(o, m)) { skip = true; break; }
+      DB.delete(id);
+    }
+    if (!skip) DB.set(m.id, m);
   }
 }
 const activeLeagues = () => [...new Set([...S().leagues, ...Object.values(S().teams).map(t => t.league)])].filter(id => LEAGUE_MAP[id]);
@@ -96,17 +166,23 @@ const isMine = (m) => isTeamMine(m, 'home') || isTeamMine(m, 'away');
 
 const loadedMonths = new Set();
 const errors = new Set();
-async function ensureDates(ymds) {
-  const months = new Set();
-  ymds.forEach(d => [-1, 0, 1].forEach(o => months.add(ymOf(addDays(d, o)))));
+const monthsFor = (ymds) => { const months = new Set(); ymds.forEach(d => [-1, 0, 1].forEach(o => months.add(ymOf(addDays(d, o))))); return months; };
+// عرض فوري من آخر بيانات محفوظة على الجهاز، ثم تحديثها من الشبكة
+function primeDates(ymds) {
+  for (const lg of activeLeagues()) for (const ym of monthsFor(ymds)) { const v = api.peekLeagueMonth(lg, ym); if (v) addMatches(v); }
+  for (const t of Object.values(S().teams)) { const v = api.peekTeam(t); if (v) addMatches(v); }
+}
+async function ensureDates(ymds, onEach) {
+  const months = monthsFor(ymds);
   const jobs = [];
   for (const lg of activeLeagues()) for (const ym of months) {
     const k = lg + ':' + ym;
     if (loadedMonths.has(k) && LEAGUE_MAP[lg].src === 'tsdb') continue;
-    jobs.push(api.leagueMonth(lg, ym).then(r => { loadedMonths.add(k); errors.delete(lg); addMatches(r); }).catch(() => errors.add(lg)));
+    jobs.push(api.leagueMonth(lg, ym).then(r => { loadedMonths.add(k); errors.delete(lg); addMatches(r); onEach?.(); }).catch(() => errors.add(lg)));
   }
   await Promise.all(jobs);
 }
+Object.values(S().teams).forEach(t => learnLogo(t.name, t.logo));
 async function ensureTeams() {
   await Promise.all(Object.values(S().teams).map(t => api.teamSchedule(t).then(addMatches).catch(() => {})));
 }
@@ -129,6 +205,7 @@ async function render() {
   const { view, args } = route();
   setActiveNav(view);
   const el = $('#view');
+  el.removeAttribute('style'); el.classList.remove('dayview');
   const titles = { matches: 'المباريات', teams: 'فرقي', leagues: 'البطولات', settings: 'الإعدادات', team: 'الفريق', league: 'البطولة' };
   $('#pageTitle').textContent = titles[view] || 'هدف';
   if (view === 'matches') return renderMatches(el);
@@ -199,6 +276,7 @@ async function renderMatches(el) {
     return;
   }
   const days = []; for (let i = -3; i <= 7; i++) days.push(addDays(today(), i));
+  primeDates([ui.date]);
   const draw = () => {
     const all = [...DB.values()].filter(m => ymdOf(m.date) === ui.date && activeLeagues().includes(m.league) || (ymdOf(m.date) === ui.date && isMine(m)));
     const live = all.filter(m => m.state === 'in');
@@ -209,9 +287,10 @@ async function renderMatches(el) {
     const showFeatured = mine.length && ui.filter === 'all';
     list.filter(m => !(showFeatured && isMine(m))).forEach(m => (groups[m.league] ||= []).push(m));
     const keys = Object.keys(groups).sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+    el.setAttribute('style', dayStyle(ui.date)); el.classList.add('dayview');
     el.innerHTML = `
       <div class="datebar" role="tablist">
-        ${days.map(d => `<button class="day${d === ui.date ? ' active' : ''}${d === today() ? ' today' : ''}" data-act="day" data-d="${d}"><b>${esc(dayLabel(d))}</b><small>${esc(dayNum(d))}</small></button>`).join('')}
+        ${days.map(d => `<button class="day tinted${d === ui.date ? ' active' : ''}${d === today() ? ' today' : ''}${d < today() ? ' past' : ''}" style="${dayStyle(d)}" data-act="day" data-d="${d}"><b>${esc(dayLabel(d))}</b><small>${esc(dayNum(d))}</small></button>`).join('')}
         <label class="day pick" title="اختر تاريخًا">📅<input type="date" data-act="pickdate" value="${ui.date}"></label>
       </div>
       <div class="chips">
@@ -219,20 +298,33 @@ async function renderMatches(el) {
         <button class="chip${ui.filter === 'mine' ? ' on' : ''}" data-act="filter" data-f="mine">★ فرقي <small>${num(all.filter(isMine).length)}</small></button>
         <button class="chip live${ui.filter === 'live' ? ' on' : ''}" data-act="filter" data-f="live"><span class="live-dot"></span> مباشر <small>${num(live.length)}</small></button>
       </div>
-      <div class="daytitle">${esc(fullDate(ui.date + 'T12:00:00Z'))}</div>
+      ${notifyBanner()}
+      <div class="daytitle" style="${dayStyle(ui.date)}"><span class="dtag">${esc(dayLabel(ui.date))}</span>${esc(fullDate(ui.date + 'T12:00:00Z'))}${ui.loading && list.length ? ' <span class="upd">· جارٍ التحديث…</span>' : ''}</div>
       ${showFeatured ? `<section class="group featured"><div class="lghead plain"><span class="flag">★</span><span>مباريات فرقك</span><small>${num(mine.length)}</small></div>${mine.map(m => matchCard(m, { showLeague: true })).join('')}</section>` : ''}
       ${keys.map(k => `<section class="group">${leagueHeader(k, groups[k].length, groups[k][0].leagueName)}${groups[k].map(m => matchCard(m)).join('')}</section>`).join('')}
       ${!list.length && !ui.loading ? emptyState(ui.filter === 'live' ? '📡' : '📭', ui.filter === 'live' ? 'لا توجد مباريات مباشرة الآن' : 'لا توجد مباريات في هذا اليوم', 'ضمن البطولات والفرق التي تتابعها.', '<a class="btn" href="#/leagues">إضافة بطولات</a>') : ''}
-      ${ui.loading ? skeleton() : ''}
+      ${ui.loading && !list.length ? skeleton() : ''}
       ${errors.size ? `<p class="err">تعذّر تحميل بعض البطولات (${esc([...errors].map(e => LEAGUE_MAP[e]?.name).join('، '))}). تحقق من الاتصال ثم اسحب للتحديث.</p>` : ''}`;
     el.querySelector('.day.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   };
-  draw();
   ui.loading = true;
-  await ensureDates([ui.date]);
+  draw(); renderSide();
+  // نعرض كل بطولة فور وصولها بدل انتظار أبطأ مصدر
+  const date = ui.date; let pend;
+  const progress = () => { if (pend) return; pend = setTimeout(() => { pend = null; if (route().view === 'matches' && ui.date === date && !$('#sheet.open')) { draw(); renderSide(); } }, 250); };
+  await ensureDates([ui.date], progress);
+  clearTimeout(pend);
   ui.loading = false;
   if (route().view === 'matches') draw();
   renderSide();
+}
+
+// دعوة لتفعيل تنبيهات الفرق المفضلة (تظهر فقط لمن يتابع فرقًا ولم يفعّلها)
+function notifyBanner() {
+  const p = notify.permission();
+  if (!Object.keys(S().teams).length || (S().notify.enabled && p === 'granted') || p === 'denied' || p === 'unsupported' || ui.hideBanner) return '';
+  return `<div class="nbanner"><span>🔔</span><div><b>تنبيهات فرقك المفضلة</b><small>قبل المباراة، وعند انطلاقها، وبالنتيجة النهائية، وملخص مباريات اليوم.</small></div>
+    <button class="btn primary" data-act="enablenotify">تفعيل</button><button class="x" data-act="hidebanner" aria-label="إخفاء">✕</button></div>`;
 }
 
 /* ======================= فرقي ======================= */
@@ -257,6 +349,7 @@ async function renderTeams(el) {
     el.innerHTML = emptyState('⭐', 'لا تتابع أي فريق بعد', 'أضف فرقك المفضلة ومنتخبك لتصلك مواعيد مبارياتهم وتنبيهاتهم.', '<button class="btn primary" data-act="addteams">+ إضافة فرق</button>');
     return;
   }
+  primeDates([today()]);
   const draw = () => {
     el.innerHTML = `<div class="toolbar"><button class="btn primary" data-act="addteams">+ إضافة فرق</button></div>
     <div class="team-grid">${teams.map(t => {
@@ -317,7 +410,7 @@ async function renderLeague(el, id) {
   if (!L) { location.hash = '#/leagues'; return; }
   $('#pageTitle').textContent = L.name;
   const followed = S().leagues.includes(id);
-  const tabs = [['fixtures', 'المباريات'], ['results', 'النتائج'], ...(L.src === 'tsdb' ? [] : [['table', 'الترتيب']]), ['teams', 'الفرق']];
+  const tabs = [['fixtures', 'المباريات'], ['results', 'النتائج'], ...(L.src === 'tsdb' ? [] : [['table', 'الترتيب']]), ['teams', 'الفرق'], ['info', 'عن البطولة']];
   if (!tabs.some(t => t[0] === ui.leagueTab)) ui.leagueTab = 'fixtures';
   el.innerHTML = `<div class="hero"><span class="flag xl">${flagOf(L.flag)}</span><div><h2>${esc(L.name)}</h2><small>${esc(REGIONS.find(r => r.id === L.region)?.name || '')}${L.tv ? ' · 📺 ' + esc(L.tv.join('، ')) : ''}</small></div>
     <button class="btn ${followed ? '' : 'primary'}" data-act="togglelg" data-id="${id}" data-refresh="1">${followed ? '✓ أتابعها' : '+ متابعة'}</button></div>
@@ -325,6 +418,7 @@ async function renderLeague(el, id) {
     <div id="lgBody">${skeleton()}</div>`;
   const body = $('#lgBody');
   try {
+    if (ui.leagueTab === 'info') { await leagueInfo(body, id, L); return; }
     if (ui.leagueTab === 'table') {
       const groups = await api.standings(id);
       body.innerHTML = groups?.length ? groups.map(g => `<div class="table-wrap">${groups.length > 1 ? `<h4>${esc(g.name)}</h4>` : ''}<table class="standings"><thead><tr><th>#</th><th class="tl">الفريق</th><th>لعب</th><th>ف</th><th>ت</th><th>خ</th><th>±</th><th>نقاط</th></tr></thead><tbody>
@@ -349,6 +443,33 @@ async function renderLeague(el, id) {
     const byDay = {}; list.forEach(m => (byDay[ymdOf(m.date)] ||= []).push(m));
     body.innerHTML = Object.entries(byDay).map(([d, arr]) => `<section class="group"><div class="lghead plain"><span>${esc(dayLabel(d))}</span><small>${esc(fullDate(d + 'T12:00:00Z'))}</small></div>${arr.map(m => matchCard(m)).join('')}</section>`).join('');
   } catch { body.innerHTML = emptyState('⚠️', 'تعذّر التحميل', 'تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.', `<button class="btn" data-act="lgtab" data-t="${ui.leagueTab}">إعادة المحاولة</button>`); }
+}
+
+async function leagueInfo(body, id, L) {
+  const I = LEAGUE_INFO[id];
+  const region = REGIONS.find(r => r.id === L.region)?.name || '';
+  const facts = [...(I?.facts || []), ['المنطقة', region], ...(L.type === 'nations' ? [['النوع', 'بطولة منتخبات']] : [])];
+  const draw = (extra = '') => {
+    body.innerHTML = `<section class="card info">
+      ${I?.about ? `<p class="lead">${esc(I.about)}</p>` : ''}
+      <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${I?.format ? `<h4>📋 نظام البطولة</h4><p>${esc(I.format)}</p>` : ''}
+      ${I?.prize ? `<h4>🏅 ماذا يكسب البطل؟</h4><p>${esc(I.prize)}</p>` : ''}
+      ${L.tv?.length ? `<h4>📺 القنوات الناقلة عربيًا</h4><p>${L.tv.map(c => `<span class="ch">${esc(c)}</span>`).join(' ')}</p>` : ''}
+      ${extra}
+      ${I?.note ? `<p class="note">${esc(I.note)}</p>` : ''}
+      ${!I ? '<p class="muted small">لا تتوفر نبذة مفصّلة عن هذه البطولة بعد.</p>' : ''}
+    </section>`;
+  };
+  draw();
+  if (L.src === 'tsdb') return;
+  // من البيانات الحية: صدارة الترتيب
+  const groups = await api.standings(id).catch(() => null);
+  const g = groups?.[0];
+  if (!g?.rows?.length || groups.length > 1) return;
+  const top = g.rows.slice(0, 3);
+  draw(`<h4>📊 الصدارة الآن</h4><ol class="toplist">${top.map(r => `<li>${teamLogo(r, 40, 'tlogo sm')}<span>${esc(teamName(r.name))}</span><b>${num(r.pts)} نقطة</b></li>`).join('')}</ol>
+    <button class="btn" data-act="lgtab" data-t="table">الترتيب الكامل</button>`);
 }
 
 function teamPickBtn(t) {
@@ -487,6 +608,7 @@ async function loadPickerLeague(id) {
   try { list = await api.leagueTeams(id); } catch { }
   if (tpLeague !== id) return;
   tpTeams = list;
+  list.forEach(t => learnLogo(t.name, t.logo));
   drawPicker();
 }
 function drawPicker(q = $('[data-act=tpsearch]')?.value || '') {
@@ -573,6 +695,7 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (act === 'day') { ui.date = d.d; return render(); }
+  if (act === 'hidebanner') { ui.hideBanner = true; a.closest('.nbanner')?.remove(); return; }
   if (act === 'filter') { ui.filter = d.f; return render(); }
   if (act === 'closesheet') return closeSheet();
   if (act === 'onboard') { closeSheet(); return openOnboarding(); }
@@ -682,9 +805,12 @@ async function liveTick() {
     const t = new Date(m.date).getTime();
     const hot = m.state === 'in' || (m.state === 'pre' && t - now < 15 * 60e3 && now - t < 3 * 3600e3);
     if (hot && m.src === 'espn' && LEAGUE_MAP[m.league]) jobs.set(m.league + ':' + ymdUTC(m.date).replace(/-/g, ''), [m.league, ymdUTC(m.date).replace(/-/g, '')]);
+    // TheSportsDB بلا نتائج مباشرة: نعيد جلب جدول فريقنا كل 10 دقائق حول موعد المباراة لنلتقط النتيجة النهائية
+    if (m.src === 'tsdb' && isMine(m) && m.state !== 'post' && now > t - 15 * 60e3 && now - t < 4 * 3600e3)
+      for (const tm of Object.values(S().teams)) if (tm.src === 'tsdb' && sideOf(m, tm)) jobs.set('team:' + tm.id, ['team', tm]);
   }
   if (jobs.size) {
-    await Promise.allSettled([...jobs.values()].map(([lg, ymd]) => api.leagueDay(lg, ymd).then(addMatches)));
+    await Promise.allSettled([...jobs.values()].map(([lg, x]) => (lg === 'team' ? api.teamSchedule(x, 10 * 60e3) : api.leagueDay(lg, x)).then(addMatches)));
     const v = route().view;
     if (!$('#sheet.open') && !$('#onboard.open') && (v === 'matches' || v === 'team' || v === 'league')) {
       const y = window.scrollY; await render(); window.scrollTo(0, y);
@@ -739,8 +865,22 @@ sync.onChange((type) => {
   if (type === 'error') toast('تعذّرت مزامنة حسابك — ستبقى اختياراتك على هذا الجهاز', 3500);
   if (type === 'signedout' && route().view === 'settings') render();
 });
-// قاموس أسماء الفرق بالعربية (ننتظره حتى ثانيتين قبل أول عرض)
-await Promise.race([fetch('data/teams-ar.json').then(r => r.json()).then(addNames).catch(() => {}), new Promise(r => setTimeout(r, 2000))]);
+// قاموس أسماء الفرق بالعربية: يُخزَّن على الجهاز فيُطبَّق فورًا، ونحدّثه في الخلفية
+let namesReady = false;
+try { const n = JSON.parse(localStorage.getItem('hadaf.names') || 'null'); if (n?.v === VERSION) { addNames(n.d); namesReady = true; } } catch {}
+const namesP = fetch('data/teams-ar.json').then(r => r.json()).then(d => {
+  addNames(d);
+  try { localStorage.setItem('hadaf.names', JSON.stringify({ v: VERSION, d })); } catch {}
+  if (!namesReady) { namesReady = true; if (!$('#sheet.open') && !$('#onboard.open')) render(); }
+}).catch(() => {});
+if (!namesReady) await Promise.race([namesP, new Promise(r => setTimeout(r, 600))]);
+// شعارات الفرق التي لا يوفرها ESPN (مُعدّة مسبقًا من TheSportsDB)
+fetch('data/logos.json').then(r => r.json()).then(d => {
+  for (const [n, u] of Object.entries(d)) learnLogo(n, u);
+  document.querySelectorAll('.tlogo[data-n]:not(:has(img))').forEach(el => {
+    const u = LOGOS.get(el.dataset.n); if (u) el.insertAdjacentHTML('afterbegin', `<img src="${esc(logo(u, +el.dataset.s || 64))}" alt="" onerror="this.remove()">`);
+  });
+}).catch(() => {});
 sync.init();
 
 applyTheme();

@@ -134,6 +134,14 @@ function fromTsdb(e, fallbackLeague) {
   };
 }
 
+/* ---------- قراءة فورية من المخزن (للبدء السريع قبل وصول الشبكة) ---------- */
+export function peekLeagueMonth(leagueId, ym) {
+  const L = LEAGUE_MAP[leagueId];
+  if (!L) return undefined;
+  return cacheStale(L.src === 'tsdb' ? `t:${leagueId}` : `m:${leagueId}:${ym}`);
+}
+export const peekTeam = (team) => cacheStale(`ts:${team.src}:${team.id}`);
+
 /* ---------- واجهات عامة ---------- */
 const ymNow = () => { const d = new Date(); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1; };
 
@@ -239,8 +247,25 @@ export async function searchTeams(q, leagueId) {
   });
 }
 
-export async function teamSchedule(team) {
-  return cached(`ts:${team.src}:${team.id}`, 20 * MIN, async () => {
+// شعار فريق مفقود: نبحث عنه في TheSportsDB بالاسم ونحفظ النتيجة 30 يومًا (حتى الفشل، كي لا نكرر الطلب)
+export async function findLogo(name, match) {
+  const key = String(name || '').trim().toLowerCase();
+  if (key.length < 2) return '';
+  return cached(`lg:${key}`, 30 * 24 * HOUR, async () => {
+    const tries = [key, key.replace(/^(fc|sc|ac|as|asc|cs|cd|club|al|el)\s+/i, '').replace(/\s+(fc|sc|sfc)$/i, '')].filter((v, i, a) => v.length > 2 && a.indexOf(v) === i);
+    for (const q of tries) {
+      const d = await tsdbJSON(`searchteams.php?t=${encodeURIComponent(q)}`); // الفشل لا يُخزَّن فنعيد المحاولة لاحقًا
+      const ts = (d?.teams || []).filter(t => t.strSport === 'Soccer' && (t.strBadge || t.strTeamBadge));
+      const hit = ts.find(t => match(t.strTeam, name) || (t.strTeamAlternate || '').split(',').some(a => match(a, name)));
+      if (hit) return hit.strBadge || hit.strTeamBadge;
+      if (ts.length) break; // وُجدت فرق ولا يطابقنا أيّها
+    }
+    return '';
+  });
+}
+
+export async function teamSchedule(team, ttl = 20 * MIN) {
+  return cached(`ts:${team.src}:${team.id}`, ttl, async () => {
     if (team.src === 'tsdb') {
       const [n, l] = await Promise.allSettled([tsdbJSON(`eventsnext.php?id=${team.id}`), tsdbJSON(`eventslast.php?id=${team.id}`)]);
       const evs = [...(n.value?.events || []), ...(l.value?.results || l.value?.events || [])];

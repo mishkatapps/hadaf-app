@@ -50,7 +50,7 @@ img { display: block; }
 
 /* ================= التخطيط ================= */
 .layout { display: grid; grid-template-columns: 1fr; min-height: 100dvh; }
-.rail, .side { display: none; }
+.rail, .sidepanel { display: none; }
 .main { min-width: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .view { padding: 12px 16px 24px; max-width: 920px; margin: 0 auto; }
 
@@ -100,9 +100,16 @@ img { display: block; }
 }
 @media (min-width: 1320px) {
   .layout { grid-template-columns: 230px 1fr 360px; }
-  .side { display: block; position: sticky; top: 0; height: 100dvh; overflow-y: auto; padding: 18px 16px; border-inline-start: 1px solid var(--border); background: var(--bg2); }
-  .side h3 { display: flex; align-items: center; gap: 8px; font-size: .95rem; margin: 10px 4px 10px; }
-  .side .match { grid-template-columns: 1fr auto 1fr; }
+  .sidepanel { display: block; position: sticky; top: 0; height: 100dvh; overflow-y: auto; padding: 18px 14px; border-inline-start: 1px solid var(--border); background: var(--bg2); }
+  .sidepanel h3 { display: flex; align-items: center; gap: 8px; font-size: .95rem; margin: 10px 4px 10px; }
+  /* بطاقات اللوحة الجانبية الضيقة: الشعار فوق والاسم تحته */
+  .sidepanel .match { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; padding: 10px; gap: 6px; }
+  .sidepanel .match .side, .sidepanel .match .side.away { flex-direction: column; text-align: center; gap: 5px; }
+  .sidepanel .match .tn { font-size: .8rem; }
+  .sidepanel .match .star { position: absolute; top: -2px; inset-inline-start: calc(50% + 12px); font-size: .7rem; }
+  .sidepanel .match .mid { align-self: center; min-width: 64px; }
+  .sidepanel .match .ko { font-size: .92rem; padding: 3px 7px; }
+  .sidepanel .meta { font-size: .7rem; }
 }
 
 /* ================= شريط الأيام ================= */
@@ -373,3 +380,37 @@ img { display: block; }
   .match .mid { align-self: center; min-width: 70px; }
   .match .ko { font-size: .98rem; padding: 3px 8px; }
 }
+
+/* ================= v1.4: تنبيه الفرق، نبذة البطولة ================= */
+.nbanner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 4px 0 12px; border-radius: 16px; background: var(--glow); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.nbanner > span { font-size: 1.5rem; }
+.nbanner > div { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.nbanner small { color: var(--muted); font-size: .76rem; }
+.nbanner .x { border: 0; background: none; color: var(--muted); font-size: 1rem; padding: 4px; }
+.upd { color: var(--accent); font-size: .78rem; }
+.card.info .lead { font-size: .98rem; line-height: 1.8; margin-top: 0; }
+.card.info h4 { margin: 18px 0 6px; font-size: .95rem; }
+.card.info p { line-height: 1.8; margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 12px 0 0; }
+.facts > div { background: var(--surface2); border-radius: 12px; padding: 9px 12px; }
+.facts dt { color: var(--muted); font-size: .74rem; }
+.facts dd { margin: 2px 0 0; font-weight: 700; font-size: .9rem; line-height: 1.5; }
+.toplist { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
+.toplist li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--surface2); border-radius: 12px; counter-increment: top; }
+.toplist li::before { content: counter(top); font-weight: 800; color: var(--accent); width: 18px; text-align: center; }
+.toplist li span:not(.tlogo) { flex: 1; font-weight: 700; }
+@media (max-width: 560px) { .tabs button { padding: 8px 6px; font-size: .82rem; } }
+
+/* ================= v1.4: تلوين الأيام (اليوم / القادم تدريجيًا / الماضي تدريجيًا) ================= */
+.day.tinted { background: color-mix(in srgb, var(--dc) var(--dp), var(--surface)); border-color: color-mix(in srgb, var(--dc) 45%, var(--border)); }
+.day.tinted small { color: color-mix(in srgb, var(--dc) 55%, var(--muted)); }
+.day.tinted.active { background: var(--dc); color: var(--dk); border-color: transparent; box-shadow: 0 6px 18px color-mix(in srgb, var(--dc) 45%, transparent); }
+.day.tinted.active small { color: inherit; opacity: .85; }
+.day.today:not(.active)::after { background: var(--dc); }
+.daytitle { display: flex; align-items: center; gap: 8px; }
+.dtag { background: var(--dc, var(--accent)); color: var(--dk, var(--accent-ink)); font-weight: 800; font-size: .78rem; padding: 2px 10px; border-radius: 999px; }
+/* بطاقات اليوم المختار تأخذ لونه */
+.dayview .match { border-inline-start: 3px solid color-mix(in srgb, var(--dc) 75%, transparent); background: color-mix(in srgb, var(--dc) 5%, var(--surface)); }
+.dayview .match.mine { border-inline-start-color: var(--dc); }
+.dayview .featured { background: linear-gradient(180deg, color-mix(in srgb, var(--dc) 22%, transparent), transparent 70%); }
+.dayview .match .ko { background: color-mix(in srgb, var(--dc) 18%, var(--surface2)); }
