@@ -29,6 +29,7 @@ export const LEAGUES = [
 
   // عربية
   { id: 'egy.1', tsdb: '4829', tsdbName: 'Egyptian Premier League', src: 'tsdb', name: 'الدوري المصري الممتاز', region: 'arab', flag: '🇪🇬', tv: ['ON Time Sports'] },
+  { id: 'egy.ecup', src: 'static', file: 'data/egypt-cup.json', name: 'كأس مصر', region: 'arab', flag: '🇪🇬', tv: ['ON Sport'] },
   { id: 'egy.cup', tsdb: '5185', tsdbName: 'Egypt League Cup', src: 'tsdb', name: 'كأس الرابطة المصرية', region: 'arab', flag: '🇪🇬', tv: ['ON Time Sports'] },
   { id: 'ksa.1', name: 'دوري روشن السعودي', region: 'arab', flag: '🇸🇦', tv: ['ثمانية', 'SSC'] },
   { id: 'ksa.kings.cup', name: 'كأس خادم الحرمين الشريفين', region: 'arab', flag: '🇸🇦', tv: ['SSC'] },
@@ -184,6 +185,19 @@ const PATTERNS = [
   [/^(Quarterfinal|Semifinal) (\d+) (Winner|Loser)$/, (m, r, i, w) => `${w === 'Winner' ? 'الفائز' : 'الخاسر'} من ${r === 'Semifinal' ? 'نصف النهائي' : 'ربع النهائي'} ${i}`],
   [/^TBD.*$/, () => 'يُحدد لاحقًا'],
 ];
+// الاسم الإنجليزي من الاسم العربي (لبيانات يلا كورة) حتى تُطابَق الفرق المتابَعة وتظهر شعاراتها
+const arKey = (s = '') => s.normalize('NFKD').replace(/[ً-ٰٟ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/^نادي\s+/, '').replace(/\s+(الرياضي|للاسمده|للأسمدة)$/, '').replace(/[^ء-ي0-9]/g, '');
+let AR_EN = null, arSize = 0;
+export function enFromAr(ar) {
+  const size = Object.keys(TEAM_AR).length;
+  if (!AR_EN || size !== arSize) {
+    AR_EN = new Map(); arSize = size;
+    for (const [en, a] of Object.entries(TEAM_AR)) { const k = arKey(a); if (k && !AR_EN.has(k)) AR_EN.set(k, en); }
+  }
+  return AR_EN.get(arKey(ar)) || '';
+}
+
 export function teamName(n) {
   if (!n) return n;
   const b = base(n); if (b) return b;

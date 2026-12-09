@@ -5,7 +5,7 @@ import * as notify from './notify.js';
 import * as sync from './sync.js';
 import { LEAGUE_INFO } from './leagueinfo.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -58,7 +58,7 @@ function logo(url, size = 64) {
 }
 function teamLogo(t, size = 64, cls = 'tlogo') {
   const initial = esc((teamName(t.name) || '?').trim().charAt(0));
-  const url = t.logo || logoFor(t.name);
+  const url = t.logo || logoFor(t.name) || t.logo2;
   if (!url && t.name) wantLogo(t.name);
   return `<span class="${cls}" data-n="${esc(norm(t.name))}" data-s="${size}">${url ? `<img src="${esc(logo(url, size))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<i>${initial}</i></span>`;
 }
@@ -154,7 +154,11 @@ function addMatches(list) {
     if (!skip) DB.set(m.id, m);
   }
 }
-const activeLeagues = () => [...new Set([...S().leagues, ...Object.values(S().teams).map(t => t.league)])].filter(id => LEAGUE_MAP[id]);
+// متابعة فريق مصري تُظهر مباريات كأس مصر تلقائيًا
+const activeLeagues = () => {
+  const tl = Object.values(S().teams).map(t => t.league);
+  return [...new Set([...S().leagues, ...tl, ...(tl.some(l => /^egy\./.test(l)) ? ['egy.ecup'] : [])])].filter(id => LEAGUE_MAP[id]);
+};
 let mineNames = { sig: '', set: new Set() };
 function followedNames() {
   const sig = Object.keys(S().teams).join();
@@ -177,7 +181,7 @@ async function ensureDates(ymds, onEach) {
   const jobs = [];
   for (const lg of activeLeagues()) for (const ym of months) {
     const k = lg + ':' + ym;
-    if (loadedMonths.has(k) && LEAGUE_MAP[lg].src === 'tsdb') continue;
+    if (loadedMonths.has(k) && LEAGUE_MAP[lg].src && LEAGUE_MAP[lg].src !== 'espn') continue;
     jobs.push(api.leagueMonth(lg, ym).then(r => { loadedMonths.add(k); errors.delete(lg); addMatches(r); onEach?.(); }).catch(() => errors.add(lg)));
   }
   await Promise.all(jobs);
@@ -452,7 +456,7 @@ async function renderLeague(el, id) {
   if (!L) { location.hash = '#/leagues'; return; }
   $('#pageTitle').textContent = L.name;
   const followed = S().leagues.includes(id);
-  const tabs = [['fixtures', 'المباريات'], ['results', 'النتائج'], ...(L.src === 'tsdb' ? [] : [['table', 'الترتيب']]), ['teams', 'الفرق'], ['info', 'عن البطولة']];
+  const tabs = [['fixtures', 'المباريات'], ['results', 'النتائج'], ...(L.src && L.src !== 'espn' ? [] : [['table', 'الترتيب']]), ['teams', 'الفرق'], ['info', 'عن البطولة']];
   if (!tabs.some(t => t[0] === ui.leagueTab)) ui.leagueTab = 'fixtures';
   el.innerHTML = `<div class="hero"><span class="flag xl">${flagOf(L.flag)}</span><div><h2>${esc(L.name)}</h2><small>${esc(REGIONS.find(r => r.id === L.region)?.name || '')}${L.tv ? ' · 📺 ' + esc(L.tv.join('، ')) : ''}</small></div>
     <button class="btn ${followed ? '' : 'primary'}" data-act="togglelg" data-id="${id}" data-refresh="1">${followed ? '✓ أتابعها' : '+ متابعة'}</button></div>
@@ -504,7 +508,7 @@ async function leagueInfo(body, id, L) {
     </section>`;
   };
   draw();
-  if (L.src === 'tsdb') return;
+  if (L.src && L.src !== 'espn') return;
   // من البيانات الحية: صدارة الترتيب
   const groups = await api.standings(id).catch(() => null);
   const g = groups?.[0];

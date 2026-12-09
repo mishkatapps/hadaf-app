@@ -1,5 +1,5 @@
 // طبقة البيانات: ESPN (أساسي) + TheSportsDB (للدوريات العربية) مع تخزين مؤقت على الجهاز
-import { LEAGUE_MAP } from './catalog.js';
+import { LEAGUE_MAP, enFromAr } from './catalog.js';
 
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
 const ESPN2 = 'https://site.api.espn.com/apis/v2/sports/soccer/';
@@ -134,11 +134,34 @@ function fromTsdb(e, fallbackLeague) {
   };
 }
 
+/* ---------- بطولات من ملف ثابت يحدّثه GitHub Actions (كأس مصر من يلا كورة) ---------- */
+function fromStatic(x, league) {
+  const side = (s) => {
+    const en = enFromAr(s.name);
+    return { id: 'y:' + (en || s.name), name: en || s.name, logo: '', logo2: s.logo || '', score: s.score ?? null, winner: false };
+  };
+  const home = side(x.home), away = side(x.away);
+  if (x.state === 'post' && home.score != null && away.score != null) { home.winner = +home.score > +away.score; away.winner = +away.score > +home.score; }
+  return {
+    id: 'y' + x.id, eid: x.id, src: 'yk', league, date: x.date, state: x.state, completed: x.state === 'post',
+    detail: x.state === 'post' ? 'FT' : '', statusName: x.state === 'off' ? (/تأجيل|مؤجل/.test(x.status) ? 'POSTPONED' : 'CANCELED') : '', clock: '',
+    home, away, venue: '', city: '', note: x.round || '', tv: x.tv ? [{ name: x.tv, region: '' }] : [], events: [],
+  };
+}
+async function staticLeague(leagueId) {
+  const L = LEAGUE_MAP[leagueId];
+  return cached(`s:${leagueId}`, 30 * MIN, async () => {
+    const r = await fetch(L.file, { cache: 'no-cache' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return ((await r.json()).matches || []).map(x => fromStatic(x, leagueId));
+  });
+}
+
 /* ---------- قراءة فورية من المخزن (للبدء السريع قبل وصول الشبكة) ---------- */
 export function peekLeagueMonth(leagueId, ym) {
   const L = LEAGUE_MAP[leagueId];
   if (!L) return undefined;
-  return cacheStale(L.src === 'tsdb' ? `t:${leagueId}` : `m:${leagueId}:${ym}`);
+  return cacheStale(L.src === 'tsdb' ? `t:${leagueId}` : L.src === 'static' ? `s:${leagueId}` : `m:${leagueId}:${ym}`);
 }
 export const peekTeam = (team) => cacheStale(`ts:${team.src}:${team.id}`);
 
@@ -149,6 +172,7 @@ export async function leagueMonth(leagueId, ym /* 202612 */) {
   const L = LEAGUE_MAP[leagueId];
   if (!L) return [];
   if (L.src === 'tsdb') return tsdbLeague(leagueId);
+  if (L.src === 'static') return staticLeague(leagueId);
   const cur = ymNow();
   const ttl = ym < cur ? 12 * HOUR : ym === cur ? 10 * MIN : HOUR;
   return cached(`m:${leagueId}:${ym}`, ttl, async () => {
@@ -160,7 +184,7 @@ export async function leagueMonth(leagueId, ym /* 202612 */) {
 // تحديث سريع لمباريات يوم واحد (للمباشر)
 export async function leagueDay(leagueId, ymd /* 20261129 */) {
   const L = LEAGUE_MAP[leagueId];
-  if (!L || L.src === 'tsdb') return leagueMonth(leagueId);
+  if (!L || L.src !== 'espn' && L.src) return leagueMonth(leagueId);
   return cached(`d:${leagueId}:${ymd}`, 40e3, async () => {
     const d = await getJSON(`${ESPN}${leagueId}/scoreboard?dates=${ymd}`);
     return (d.events || []).map(e => fromEspn(e, leagueId));
@@ -203,6 +227,11 @@ async function tsdbLeague(leagueId) {
 export async function leagueTeams(leagueId) {
   const L = LEAGUE_MAP[leagueId];
   if (!L) return [];
+  if (L.src === 'static') {
+    const teams = new Map();
+    (await staticLeague(leagueId)).forEach(m => [m.home, m.away].forEach(s => { if (!teams.has(s.id)) teams.set(s.id, { id: s.id, name: s.name, logo: s.logo2, src: 'yk', league: leagueId }); }));
+    return [...teams.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
   return cached(`tm:${leagueId}`, 7 * 24 * HOUR, async () => {
     if (L.src === 'tsdb') {
       // كل فرق الدوري من الجولة الأولى للموسم (جولة كاملة) + مباريات الجولات الحالية
@@ -265,6 +294,7 @@ export async function findLogo(name, match) {
 }
 
 export async function teamSchedule(team, ttl = 20 * MIN) {
+  if (team.src === 'yk') return (await staticLeague(team.league)).filter(m => m.home.id === team.id || m.away.id === team.id);
   return cached(`ts:${team.src}:${team.id}`, ttl, async () => {
     if (team.src === 'tsdb') {
       const [n, l] = await Promise.allSettled([tsdbJSON(`eventsnext.php?id=${team.id}`), tsdbJSON(`eventslast.php?id=${team.id}`)]);
@@ -287,7 +317,7 @@ export async function teamSchedule(team, ttl = 20 * MIN) {
 
 export async function standings(leagueId) {
   const L = LEAGUE_MAP[leagueId];
-  if (!L || L.src === 'tsdb') return null;
+  if (!L || (L.src && L.src !== 'espn')) return null;
   return cached(`st:${leagueId}`, 30 * MIN, async () => {
     const d = await getJSON(`${ESPN2}${leagueId}/standings`);
     const groups = (d.children || [d]).map(g => ({
