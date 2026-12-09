@@ -447,3 +447,5 @@ img { display: block; }
 .mishkat b { font-size: 1.6rem; line-height: 1.2; }
 .mishkat span { color: #e8f1ee; font-size: .88rem; }
 @media (max-width: 420px) { .mishkat img { width: 96px; } .mishkat b { font-size: 1.35rem; } }
+.mishkat em { font-style: normal; font-size: .8rem; color: #f4d08a; margin-top: 6px; text-decoration: underline; text-underline-offset: 3px; }
+a.mishkat:hover { filter: brightness(1.08); }

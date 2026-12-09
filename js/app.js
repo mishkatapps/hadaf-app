@@ -5,7 +5,7 @@ import * as notify from './notify.js';
 import * as sync from './sync.js';
 import { LEAGUE_INFO } from './leagueinfo.js';
 
-export const VERSION = '1.6.1';
+export const VERSION = '1.7.0';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -553,7 +553,7 @@ function renderSettings(el) {
 
   <section class="card"><h3>⚽ متابعاتي</h3>
     <p class="muted">${num(s.leagues.length)} بطولة · ${num(Object.keys(s.teams).length)} فريق</p>
-    <div class="btn-row"><a class="btn" href="#/leagues">إدارة البطولات</a><button class="btn" data-act="addteams">إدارة الفرق</button><button class="btn" data-act="onboard">إعادة الإعداد</button></div>
+    <div class="btn-row"><a class="btn" href="#/leagues">إدارة البطولات</a><button class="btn" data-act="addteams">إدارة الفرق</button><button class="btn" data-act="onboard">إعادة الإعداد</button><button class="btn" data-act="copyprefs">📋 نسخ اختياراتي</button></div>
   </section>
 
   <section class="card"><h3>📲 التطبيق</h3>
@@ -565,8 +565,8 @@ function renderSettings(el) {
   </section>
 
   <section class="card about"><h3>ℹ️ حول</h3>
-    <div class="mishkat"><img src="icons/mishkat.jpg" alt="مشكاة — Mishkat Apps" width="340" height="325" loading="lazy">
-      <div><small>من تطبيقات</small><b>مشكاة</b><span>برمجيات نافعة للهاتف والحاسب</span></div></div>
+    <a class="mishkat" href="https://mishkatapps.github.io/" target="_blank" rel="noopener"><img src="icons/mishkat.jpg" alt="مشكاة — Mishkat Apps" width="340" height="325" loading="lazy">
+      <div><small>من تطبيقات</small><b>مشكاة</b><span>برمجيات نافعة للهاتف والحاسب</span><em>زُر موقع مشكاة ↗</em></div></a>
     <p class="muted">«هدف» تطبيق مجاني لمواعيد ونتائج المباريات. مصادر البيانات: ESPN و TheSportsDB. القنوات الناقلة عربيًا تقديرية حسب حقوق البث المعروفة وقد تختلف، أما القنوات الدولية فتأتي من المصدر مباشرة.</p>
   </section>`;
 }
@@ -743,6 +743,13 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (act === 'day') { ui.date = d.d; return render(); }
+  if (act === 'copyprefs') {
+    const s = S();
+    const txt = JSON.stringify({ leagues: s.leagues, teams: store.orderedTeams(), theme: s.theme, digits: s.digits, tz: s.tz, notify: { lead: s.notify.lead, teams: s.notify.teams, kickoff: s.notify.kickoff, results: s.notify.results } });
+    try { await navigator.clipboard.writeText(txt); toast('📋 تم نسخ اختياراتك — الصقها حيث تريد', 3000); }
+    catch { prompt('انسخ النص التالي:', txt); }
+    return;
+  }
   if (act === 'sortmode') { ui.sorting = d.k; return render(); }
   if (act === 'sortdone') { ui.sorting = null; toast('✓ تم حفظ الترتيب', 1500); return render(); }
   if (act === 'move') { ev.preventDefault(); return moveItem(d.kind, d.key, d.d === 'top' ? 'top' : +d.d); }
