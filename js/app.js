@@ -5,7 +5,7 @@ import * as notify from './notify.js';
 import * as sync from './sync.js';
 import { LEAGUE_INFO } from './leagueinfo.js';
 
-export const VERSION = '1.7.0';
+export const VERSION = '1.8.0';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);

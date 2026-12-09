@@ -98,7 +98,25 @@ export const LEAGUES = [
 ];
 
 export const LEAGUE_MAP = Object.fromEntries(LEAGUES.map(l => [l.id, l]));
-export const DEFAULT_LEAGUES = ['egy.1', 'ksa.1', 'eng.1', 'esp.1', 'uefa.champions', 'caf.champions', 'fifa.world'];
+// الاختيارات الافتراضية لأي مستخدم جديد (اختيارات صاحب التطبيق وترتيبه حسب الأهمية)
+export const DEFAULT_LEAGUES = ['egy.cup', 'egy.1', 'egy.ecup', 'uefa.champions', 'eng.1', 'esp.1', 'caf.champions', 'eng.league_cup', 'eng.fa', 'uefa.europa', 'uefa.europa.conf', 'uefa.nations', 'uefa.euro', 'fifa.world', 'esp.copa_del_rey', 'ger.1', 'ger.dfb_pokal', 'fra.coupe_de_france', 'fra.1', 'ita.coppa_italia', 'caf.confed', 'caf.nations', 'caf.nations_qual', 'conmebol.sudamericana', 'fifa.worldq.caf', 'fifa.worldq.uefa', 'fifa.friendly', 'fifa.cwc', 'tur.1'];
+export const DEFAULT_TEAMS = [
+  { id: '138995', src: 'tsdb', league: 'egy.1', name: 'Al Ahly', logo: 'https://r2.thesportsdb.com/images/media/team/badge/x8753q1751421890.png' },
+  { id: '86', src: 'espn', league: 'esp.1', name: 'Real Madrid', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/86.png' },
+  { id: '83', src: 'espn', league: 'esp.1', name: 'Barcelona', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/83.png' },
+  { id: '360', src: 'espn', league: 'eng.1', name: 'Manchester United', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/360.png' },
+  { id: '364', src: 'espn', league: 'eng.1', name: 'Liverpool', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/364.png' },
+  { id: '8392', src: 'espn', league: 'caf.champions', name: 'Zamalek', logo: '' },
+  { id: '160', src: 'espn', league: 'uefa.champions', name: 'Paris Saint-Germain', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/160.png' },
+  { id: '997', src: 'espn', league: 'tur.1', name: 'Trabzonspor', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/997.png' },
+  { id: '367', src: 'espn', league: 'eng.1', name: 'Tottenham Hotspur', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/367.png' },
+  { id: '132', src: 'espn', league: 'uefa.champions', name: 'Bayern Munich', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/132.png' },
+  { id: '359', src: 'espn', league: 'eng.1', name: 'Arsenal', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/359.png' },
+  { id: '363', src: 'espn', league: 'eng.1', name: 'Chelsea', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/363.png' },
+  { id: '382', src: 'espn', league: 'eng.1', name: 'Manchester City', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/382.png' },
+  { id: '1068', src: 'espn', league: 'esp.1', name: 'Atlético Madrid', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/1068.png' },
+  { id: '20220', src: 'espn', league: 'caf.champions', name: 'Pyramids FC', logo: '' },
+];
 
 // أسماء عربية لأشهر الأندية والمنتخبات (المفتاح: الاسم الإنجليزي كما يصل من المصدر)
 export const TEAM_AR = {

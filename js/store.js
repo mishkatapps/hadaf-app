@@ -1,16 +1,18 @@
 // حالة المستخدم: البطولات والفرق المتابَعة والإعدادات — تُحفظ على الجهاز
+import { DEFAULT_LEAGUES, DEFAULT_TEAMS } from './catalog.js';
 const KEY = 'hadaf.state.v1';
 
 const DEFAULTS = {
   v: 2,
   onboarded: false,
-  leagues: [],              // معرفات البطولات المتابعة
-  teams: {},                // { teamKey: { id, src, league, name, logo } }
-  teamOrder: [],            // ترتيب الفرق حسب أهميتها عند المستخدم (مفاتيح teamKey)
-  theme: 'night',
+  // المستخدم الجديد يبدأ بالبطولات والفرق الافتراضية بترتيبها (ويعدّلها كما يشاء)
+  leagues: [...DEFAULT_LEAGUES],                                                    // معرفات البطولات المتابعة
+  teams: Object.fromEntries(DEFAULT_TEAMS.map(t => [`${t.src}:${t.id}`, { ...t }])), // { teamKey: { id, src, league, name, logo } }
+  teamOrder: DEFAULT_TEAMS.map(t => `${t.src}:${t.id}`),                            // ترتيب الفرق حسب الأهمية
+  theme: 'gold',
   tz: 'auto',
   digits: 'latn',           // latn = 012 (الافتراضي) ، arab = ٠١٢
-  notify: { enabled: false, lead: 30, teams: true, results: true, kickoff: true },
+  notify: { enabled: false, lead: 120, teams: true, results: true, kickoff: true },
   reminders: {},            // { matchId: { at, title, body } } تذكيرات يدوية
   notified: {},             // { key: ts } لمنع التكرار
   lastSeen: {},             // { matchId: state } لرصد انتهاء المباريات
@@ -24,7 +26,8 @@ function load() {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (s) {
       if (!s.v) { s.digits = 'latn'; s.v = 2; } // ترحيل: الأرقام الإنجليزية أصبحت الافتراضي
-      return { ...DEFAULTS, ...s, notify: { ...DEFAULTS.notify, ...(s.notify || {}) } };
+      // مستخدم قديم: نحافظ على اختياراته كما هي (لا نضيف له الفرق الافتراضية)
+      return { ...DEFAULTS, leagues: [], teams: {}, teamOrder: [], ...s, notify: { ...DEFAULTS.notify, ...(s.notify || {}) } };
     }
   } catch {}
   return structuredClone(DEFAULTS);
