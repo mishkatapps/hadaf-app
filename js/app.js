@@ -5,7 +5,7 @@ import * as notify from './notify.js';
 import * as sync from './sync.js';
 import { LEAGUE_INFO } from './leagueinfo.js';
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.6.1';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -565,6 +565,8 @@ function renderSettings(el) {
   </section>
 
   <section class="card about"><h3>ℹ️ حول</h3>
+    <div class="mishkat"><img src="icons/mishkat.jpg" alt="مشكاة — Mishkat Apps" width="340" height="325" loading="lazy">
+      <div><small>من تطبيقات</small><b>مشكاة</b><span>برمجيات نافعة للهاتف والحاسب</span></div></div>
     <p class="muted">«هدف» تطبيق مجاني لمواعيد ونتائج المباريات. مصادر البيانات: ESPN و TheSportsDB. القنوات الناقلة عربيًا تقديرية حسب حقوق البث المعروفة وقد تختلف، أما القنوات الدولية فتأتي من المصدر مباشرة.</p>
   </section>`;
 }

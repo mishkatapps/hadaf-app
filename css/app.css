@@ -438,3 +438,12 @@ img { display: block; }
 .sortlist .mv button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .sortlist .mv button:disabled { opacity: .3; }
 @media (pointer: fine) { .sortlist li { cursor: grab; } }
+
+/* ================= حول: شعار مشكاة ================= */
+.mishkat { display: flex; align-items: center; gap: 16px; padding: 12px; margin: 4px 0 12px; border-radius: 18px; background: linear-gradient(135deg, #0f4c48, #1d6b5f); color: #f4d08a; }
+.mishkat img { width: 120px; height: auto; border-radius: 14px; flex: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.mishkat div { display: flex; flex-direction: column; gap: 2px; }
+.mishkat small { color: #cfe3dc; font-size: .8rem; }
+.mishkat b { font-size: 1.6rem; line-height: 1.2; }
+.mishkat span { color: #e8f1ee; font-size: .88rem; }
+@media (max-width: 420px) { .mishkat img { width: 96px; } .mishkat b { font-size: 1.35rem; } }
