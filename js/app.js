@@ -5,7 +5,7 @@ import * as notify from './notify.js';
 import * as sync from './sync.js';
 import { LEAGUE_INFO } from './leagueinfo.js';
 
-export const VERSION = '1.4.1';
+export const VERSION = '1.5.0';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -194,7 +194,7 @@ function route() {
   const [, view = 'matches', ...args] = (location.hash || '#/matches').split('/');
   return { view, args: args.map(decodeURIComponent) };
 }
-window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { ui.sorting = null; render(); window.scrollTo(0, 0); });
 
 function setActiveNav(view) {
   const map = { team: 'teams', league: 'leagues' };
@@ -282,11 +282,15 @@ async function renderMatches(el) {
     const live = all.filter(m => m.state === 'in');
     let list = ui.filter === 'mine' ? all.filter(isMine) : ui.filter === 'live' ? live : all;
     const mine = list.filter(isMine);
-    const order = LEAGUES.map(l => l.id);
+    // البطولات بترتيب أهميتها عند المستخدم، ثم ترتيب الكتالوج
+    const myL = S().leagues, cat = LEAGUES.map(l => l.id);
+    const lgRank = (id) => { const i = myL.indexOf(id); if (i >= 0) return i; const j = cat.indexOf(id); return j >= 0 ? 1000 + j : 9999; };
     const groups = {};
     const showFeatured = mine.length && ui.filter === 'all';
     list.filter(m => !(showFeatured && isMine(m))).forEach(m => (groups[m.league] ||= []).push(m));
-    const keys = Object.keys(groups).sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+    const keys = Object.keys(groups).sort((a, b) => lgRank(a) - lgRank(b));
+    // مباريات فرقي: الفريق الأهم أولًا ثم حسب الموعد
+    mine.sort((a, b) => teamRank(a) - teamRank(b) || tOf(a) - tOf(b));
     el.setAttribute('style', dayStyle(ui.date)); el.classList.add('dayview');
     el.innerHTML = `
       <div class="datebar" role="tablist">
@@ -328,6 +332,11 @@ function notifyBanner() {
 }
 
 /* ======================= فرقي ======================= */
+function teamRank(m) {
+  const ts = store.orderedTeams();
+  for (let i = 0; i < ts.length; i++) if (sideOf(m, ts[i])) return i;
+  return 9999;
+}
 const sideOf = (m, t) => (m.src === t.src && m.home.id === t.id) || sameTeam(m.home.name, t.name) ? 'home'
   : (m.src === t.src && m.away.id === t.id) || sameTeam(m.away.name, t.name) ? 'away' : null;
 function teamSummary(t) {
@@ -344,14 +353,15 @@ function resultBadge(m, t) {
 }
 
 async function renderTeams(el) {
-  const teams = Object.values(S().teams);
+  const teams = store.orderedTeams();
   if (!teams.length) {
     el.innerHTML = emptyState('⭐', 'لا تتابع أي فريق بعد', 'أضف فرقك المفضلة ومنتخبك لتصلك مواعيد مبارياتهم وتنبيهاتهم.', '<button class="btn primary" data-act="addteams">+ إضافة فرق</button>');
     return;
   }
+  if (ui.sorting === 'teams') { el.innerHTML = sortList('teams'); return; }
   primeDates([today()]);
   const draw = () => {
-    el.innerHTML = `<div class="toolbar"><button class="btn primary" data-act="addteams">+ إضافة فرق</button></div>
+    el.innerHTML = `<div class="toolbar">${teams.length > 1 ? '<button class="btn" data-act="sortmode" data-k="teams">↕ رتّب حسب الأهمية</button>' : ''}<button class="btn primary" data-act="addteams">+ إضافة فرق</button></div>
     <div class="team-grid">${teams.map(t => {
       const { next, last } = teamSummary(t);
       const L = LEAGUE_MAP[t.league];
@@ -386,11 +396,43 @@ async function renderTeam(el, [src, id, league]) {
     ${src === 'tsdb' ? '<p class="note">ملاحظة: بيانات هذا الدوري من مصدر مجاني محدود، وقد لا تظهر كل المباريات.</p>' : ''}`;
 }
 
+/* ======================= ترتيب الفرق والبطولات حسب الأهمية ======================= */
+function sortList(kind) {
+  const isT = kind === 'teams';
+  const items = isT ? store.orderedTeams().map(t => ({ key: store.teamKey(t), name: teamName(t.name), icon: teamLogo(t, 64, 'tlogo sm'), sub: LEAGUE_MAP[t.league]?.name || '' }))
+    : S().leagues.map(id => LEAGUE_MAP[id]).filter(Boolean).map(L => ({ key: L.id, name: L.name, icon: `<span class="flag">${flagOf(L.flag)}</span>`, sub: REGIONS.find(r => r.id === L.region)?.name || '' }));
+  const n = items.length;
+  return `<section class="card sortbox"><div class="sort-head"><div><h3>${isT ? '⭐ رتّب فرقك' : '🏆 رتّب بطولاتك'} حسب الأهمية</h3>
+      <p class="muted small">الأعلى يظهر أولًا في صفحة المباريات${isT ? ' وفي «مباريات فرقك»' : ''}. استخدم الأسهم${matchMedia('(pointer:fine)').matches ? ' أو اسحب العنصر وأفلته' : ''}، ويمكنك التغيير في أي وقت.</p></div>
+      <button class="btn primary" data-act="sortdone">✓ تم</button></div>
+    <ol class="sortlist" data-kind="${kind}">${items.map((x, i) => `<li draggable="true" data-key="${esc(x.key)}">
+      <b class="rank">${num(i + 1)}</b>${x.icon}<div class="nm"><span>${esc(x.name)}</span><small>${esc(x.sub)}</small></div>
+      <div class="mv"><button data-act="move" data-kind="${kind}" data-key="${esc(x.key)}" data-d="top" ${i === 0 ? 'disabled' : ''} aria-label="إلى الأعلى" title="إلى الأعلى">⤒</button>
+      <button data-act="move" data-kind="${kind}" data-key="${esc(x.key)}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="أعلى" title="أعلى">▲</button>
+      <button data-act="move" data-kind="${kind}" data-key="${esc(x.key)}" data-d="1" ${i === n - 1 ? 'disabled' : ''} aria-label="أسفل" title="أسفل">▼</button></div></li>`).join('')}</ol></section>`;
+}
+function moveItem(kind, key, d, to) {
+  if (kind === 'teams') store.moveTeam(key, d, to); else store.moveLeague(key, d, to);
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+}
+// السحب والإفلات (للحاسب)
+let dragKey = null;
+document.addEventListener('dragstart', (ev) => { const li = ev.target.closest?.('.sortlist li'); if (!li) return; dragKey = li.dataset.key; li.classList.add('dragging'); ev.dataTransfer.effectAllowed = 'move'; });
+document.addEventListener('dragend', (ev) => { ev.target.closest?.('.sortlist li')?.classList.remove('dragging'); document.querySelectorAll('.sortlist li.over').forEach(x => x.classList.remove('over')); });
+document.addEventListener('dragover', (ev) => { const li = ev.target.closest?.('.sortlist li'); if (!li || !dragKey) return; ev.preventDefault(); document.querySelectorAll('.sortlist li.over').forEach(x => x !== li && x.classList.remove('over')); li.classList.add('over'); });
+document.addEventListener('drop', (ev) => {
+  const li = ev.target.closest?.('.sortlist li'); if (!li || !dragKey) return; ev.preventDefault();
+  const list = li.parentElement, keys = [...list.children].map(x => x.dataset.key);
+  const to = keys.indexOf(li.dataset.key), k = dragKey; dragKey = null;
+  if (to >= 0 && k !== li.dataset.key) moveItem(list.dataset.kind, k, 0, to);
+});
+
 /* ======================= البطولات ======================= */
 function renderLeagues(el) {
   const mine = S().leagues;
   el.innerHTML = `
-    ${mine.length ? `<h3 class="sec">بطولاتي</h3><div class="lg-grid">${mine.map(id => LEAGUE_MAP[id]).filter(Boolean).map(L => `<a class="lg-card on" href="#/league/${encodeURIComponent(L.id)}"><span class="flag">${flagOf(L.flag)}</span><span>${esc(L.name)}</span></a>`).join('')}</div>` : ''}
+    ${ui.sorting === 'leagues' ? sortList('leagues') : ''}
+    ${mine.length && ui.sorting !== 'leagues' ? `<div class="sec-row"><h3 class="sec">بطولاتي</h3>${mine.length > 1 ? '<button class="btn" data-act="sortmode" data-k="leagues">↕ رتّب حسب الأهمية</button>' : ''}</div><div class="lg-grid">${mine.map(id => LEAGUE_MAP[id]).filter(Boolean).map(L => `<a class="lg-card on" href="#/league/${encodeURIComponent(L.id)}"><span class="flag">${flagOf(L.flag)}</span><span>${esc(L.name)}</span></a>`).join('')}</div>` : ''}
     <h3 class="sec">استكشف واختر</h3>
     <input class="search" type="search" placeholder="ابحث عن بطولة…" data-act="lgsearch">
     <div id="lgList">${leagueChooser()}</div>`;
@@ -695,6 +737,9 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (act === 'day') { ui.date = d.d; return render(); }
+  if (act === 'sortmode') { ui.sorting = d.k; return render(); }
+  if (act === 'sortdone') { ui.sorting = null; toast('✓ تم حفظ الترتيب', 1500); return render(); }
+  if (act === 'move') { ev.preventDefault(); return moveItem(d.kind, d.key, d.d === 'top' ? 'top' : +d.d); }
   if (act === 'hidebanner') { ui.hideBanner = true; a.closest('.nbanner')?.remove(); return; }
   if (act === 'filter') { ui.filter = d.f; return render(); }
   if (act === 'closesheet') return closeSheet();

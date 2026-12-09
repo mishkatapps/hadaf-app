@@ -6,6 +6,7 @@ const DEFAULTS = {
   onboarded: false,
   leagues: [],              // معرفات البطولات المتابعة
   teams: {},                // { teamKey: { id, src, league, name, logo } }
+  teamOrder: [],            // ترتيب الفرق حسب أهميتها عند المستخدم (مفاتيح teamKey)
   theme: 'night',
   tz: 'auto',
   digits: 'latn',           // latn = 012 (الافتراضي) ، arab = ٠١٢
@@ -62,6 +63,28 @@ export function toggleTeam(t) {
 export function toggleLeague(id) {
   const leagues = state.leagues.includes(id) ? state.leagues.filter(x => x !== id) : [...state.leagues, id];
   set({ leagues });
+}
+
+// الفرق مرتبة حسب أهميتها (الفرق الجديدة تأتي في آخر القائمة)
+export function orderedTeams() {
+  const keys = Object.keys(state.teams), ord = state.teamOrder || [];
+  const rank = (k) => { const i = ord.indexOf(k); return i < 0 ? 1e6 + keys.indexOf(k) : i; };
+  return keys.sort((a, b) => rank(a) - rank(b)).map(k => state.teams[k]);
+}
+// نقل عنصر في قائمة: d = -1 (أعلى) أو 1 (أسفل) أو 'top' أو رقم موضع جديد عبر to
+function moved(list, i, d, to) {
+  const j = to ?? (d === 'top' ? 0 : i + d);
+  if (i < 0 || j < 0 || j >= list.length || i === j) return null;
+  const out = [...list]; const [x] = out.splice(i, 1); out.splice(j, 0, x); return out;
+}
+export function moveTeam(key, d, to) {
+  const keys = orderedTeams().map(teamKey);
+  const out = moved(keys, keys.indexOf(key), d, to);
+  if (out) set({ teamOrder: out });
+}
+export function moveLeague(id, d, to) {
+  const out = moved(state.leagues, state.leagues.indexOf(id), d, to);
+  if (out) set({ leagues: out });
 }
 
 export function exportState() { return JSON.stringify(state, null, 2); }

@@ -24,7 +24,7 @@ const setMeta = (m) => { try { localStorage.setItem(META, JSON.stringify({ ...me
 // الحقول التي تنتقل مع المستخدم (الإذن بالإشعارات خاص بكل جهاز فلا يُزامَن)
 function pick(s) {
   const { enabled, ...notify } = s.notify || {};
-  return { onboarded: s.onboarded, leagues: s.leagues, teams: s.teams, theme: s.theme, tz: s.tz, digits: s.digits, notify, reminders: s.reminders };
+  return { onboarded: s.onboarded, leagues: s.leagues, teams: s.teams, teamOrder: s.teamOrder, theme: s.theme, tz: s.tz, digits: s.digits, notify, reminders: s.reminders };
 }
 const sig = (o) => JSON.stringify(o);
 
@@ -94,6 +94,7 @@ export async function pull(first = false) {
       ...cloud,
       leagues: [...new Set([...(cloud.leagues || []), ...local.leagues])],
       teams: { ...local.teams, ...(cloud.teams || {}) },
+      teamOrder: [...new Set([...(cloud.teamOrder || []), ...(local.teamOrder || [])])],
       reminders: { ...local.reminders, ...(cloud.reminders || {}) },
       onboarded: true,
     } : cloud;
@@ -113,7 +114,7 @@ function apply(cloud) {
   applying = true;
   const s = store.get();
   store.set({
-    onboarded: cloud.onboarded ?? s.onboarded, leagues: cloud.leagues || s.leagues, teams: cloud.teams || s.teams,
+    onboarded: cloud.onboarded ?? s.onboarded, leagues: cloud.leagues || s.leagues, teams: cloud.teams || s.teams, teamOrder: cloud.teamOrder || s.teamOrder,
     theme: cloud.theme || s.theme, tz: cloud.tz || s.tz, digits: cloud.digits || s.digits,
     notify: { ...s.notify, ...(cloud.notify || {}), enabled: s.notify.enabled }, reminders: cloud.reminders || s.reminders,
   });

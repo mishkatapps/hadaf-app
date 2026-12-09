@@ -414,3 +414,27 @@ img { display: block; }
 .dayview .match.mine { border-inline-start-color: var(--dc); }
 .dayview .featured { background: linear-gradient(180deg, color-mix(in srgb, var(--dc) 22%, transparent), transparent 70%); }
 .dayview .match .ko { background: color-mix(in srgb, var(--dc) 18%, var(--surface2)); }
+
+/* ================= v1.5: ترتيب الفرق والبطولات ================= */
+.toolbar { gap: 8px; flex-wrap: wrap; }
+.sec-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sec-row .btn { padding: 7px 12px; font-size: .82rem; }
+.sortbox { max-width: 640px; }
+.sort-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.sort-head > div { flex: 1; }
+.sort-head h3 { margin: 0 0 4px; }
+.sortlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sortlist li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; transition: background .15s, border-color .15s; }
+.sortlist li:nth-child(-n+3) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.sortlist li.dragging { opacity: .45; }
+.sortlist li.over { border-color: var(--accent); background: var(--glow); }
+.sortlist .rank { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--accent); font-size: .85rem; flex: none; }
+.sortlist .flag { font-size: 1.3rem; }
+.sortlist .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sortlist .nm span { font-weight: 700; }
+.sortlist .nm small { color: var(--muted); font-size: .74rem; }
+.sortlist .mv { display: flex; gap: 4px; flex: none; }
+.sortlist .mv button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: .85rem; }
+.sortlist .mv button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.sortlist .mv button:disabled { opacity: .3; }
+@media (pointer: fine) { .sortlist li { cursor: grab; } }
