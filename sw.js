@@ -1,6 +1,6 @@
 // Service Worker — يعمل بدون إنترنت، ويحدّث التطبيق تلقائيًا، ويرسل إشعارات الخلفية
 // عند نشر إصدار جديد: غيّر رقم VERSION هنا وفي js/app.js
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const SHELL = `hadaf-shell-${VERSION}`;
 const IMG = 'hadaf-img';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js', 'js/sync.js', 'js/leagueinfo.js', 'data/teams-ar.json', 'data/logos.json',

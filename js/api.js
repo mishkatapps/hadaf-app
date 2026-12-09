@@ -161,7 +161,7 @@ async function staticLeague(leagueId) {
 export function peekLeagueMonth(leagueId, ym) {
   const L = LEAGUE_MAP[leagueId];
   if (!L) return undefined;
-  return cacheStale(L.src === 'tsdb' ? `t:${leagueId}` : L.src === 'static' ? `s:${leagueId}` : `m:${leagueId}:${ym}`);
+  return cacheStale(L.src === 'tsdb' ? `t2:${leagueId}` : L.src === 'static' ? `s:${leagueId}` : `m:${leagueId}:${ym}`);
 }
 export const peekTeam = (team) => cacheStale(`ts:${team.src}:${team.id}`);
 
@@ -201,13 +201,13 @@ async function tsdbSeason(L) {
 }
 // جولة كاملة من الدوري (كل المباريات)
 async function tsdbRound(L, season, r) {
-  return cached(`tr:${L.id}:${season}:${r}`, HOUR, async () =>
+  return cached(`tr2:${L.id}:${season}:${r}`, HOUR, async () =>
     ((await tsdbJSON(`eventsround.php?id=${L.tsdb}&r=${r}&s=${encodeURIComponent(season)}`)).events || []).map(e => fromTsdb(e, L.id)));
 }
 
 async function tsdbLeague(leagueId) {
   const L = LEAGUE_MAP[leagueId];
-  return cached(`t:${leagueId}`, 30 * MIN, async () => {
+  return cached(`t2:${leagueId}`, 30 * MIN, async () => {
     const [n, p] = await Promise.allSettled([
       tsdbJSON(`eventsnextleague.php?id=${L.tsdb}`),
       tsdbJSON(`eventspastleague.php?id=${L.tsdb}`),
@@ -220,7 +220,8 @@ async function tsdbLeague(leagueId) {
     const season = await tsdbSeason(L).catch(() => base[0]?.strSeason || '');
     const rounds = [];
     if (cur && season) for (const r of [cur, cur - 1, cur + 1, cur + 2]) if (r >= 1) rounds.push(...await tsdbRound(L, season, r).catch(() => []));
-    return dedupe([...base.map(e => fromTsdb(e, leagueId)), ...rounds]);
+    // الأحدث يفوز في dedupe: بيانات «القادمة/السابقة» الطازجة تأتي أخيرًا لتغلب نسخة جولة قديمة من الكاش (مواعيد مؤجلة/معدّلة)
+    return dedupe([...rounds, ...base.map(e => fromTsdb(e, leagueId))]);
   });
 }
 
