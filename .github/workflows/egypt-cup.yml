@@ -4,6 +4,8 @@ name: Egypt Cup data
 on:
   schedule:
     - cron: '17 */3 * * *'
+    # أثناء مباريات الكأس فقط: كل 20 دقيقة (السكربت يخرج فورًا إن لم توجد مباراة جارية)
+    - cron: '*/20 11-22 * * *'
   workflow_dispatch:
 
 permissions:
@@ -23,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build data/egypt-cup.json
-        run: python scripts/egypt_cup.py data/egypt-cup.json
+        run: python scripts/egypt_cup.py data/egypt-cup.json ${{ github.event.schedule == '*/20 11-22 * * *' && '--if-live' || '' }}
       - name: Commit if changed
         run: |
           if git diff --quiet -- data/egypt-cup.json; then echo "no change"; exit 0; fi

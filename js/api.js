@@ -18,6 +18,22 @@ function cacheGet(key, ttl) {
   } catch {}
   return undefined;
 }
+// تحديث النسخة المحفوظة بالنتائج المباشرة حتى لا يفتح التطبيق على حالة قديمة
+function mergeCache(key, list) {
+  const v = cacheStale(key); if (!v?.length || !list.length) return;
+  const have = new Set(v.map(x => x.id));
+  const e = { t: mem.get(key)?.t ?? 0, v: dedupe([...v, ...list.filter(x => have.has(x.id))]) };
+  if (!e.t) try { e.t = JSON.parse(localStorage.getItem('c:' + key)).t; } catch {}
+  mem.set(key, e);
+  try { localStorage.setItem('c:' + key, JSON.stringify(e)); } catch {}
+}
+// زر «تحديث»: إسقاط بيانات المباريات من الذاكرة والجهاز (مع إبقاء الفرق والشعارات)
+export function clearMatches() {
+  const hit = (k) => /^(m|d|s|t2|t3|tr2|tr3|ts|st):/.test(k);
+  for (const k of [...mem.keys()]) if (hit(k)) mem.delete(k);
+  for (const k of Object.keys(localStorage)) if (k.startsWith('c:') && hit(k.slice(2))) localStorage.removeItem(k);
+  forced = Date.now(); setTimeout(() => { forced = 0; }, 60e3);
+}
 function cacheStale(key) {
   const m = mem.get(key); if (m) return m.v;
   try { return JSON.parse(localStorage.getItem('c:' + key) || 'null')?.v; } catch { return undefined; }
@@ -52,17 +68,32 @@ async function getJSON(url) {
   return r.json();
 }
 
-// TheSportsDB المجاني محدود بعدد الطلبات في الدقيقة — نرسلها بالتتابع
-let tsdbChain = Promise.resolve();
+// TheSportsDB المجاني محدود بعدد الطلبات في الدقيقة — نرسلها بالتتابع، والنتائج الجارية قبل غيرها
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-function tsdbJSON(path) {
-  const p = tsdbChain.then(() => getJSON(TSDB + path).catch(async e => {
-    // تجاوز الحد يرجع 429 بلا ترويسة CORS فيظهر للمتصفح كـ "Failed to fetch" — ننتظر ونعيد مرة
-    if (/429|fetch|NetworkError|Load failed/i.test(e.message) && navigator.onLine !== false) { await sleep(15000); return getJSON(TSDB + path); }
-    throw e;
-  }));
-  tsdbChain = p.catch(() => {}).then(() => sleep(2500));
-  return p;
+const queue = []; let pumping = false;
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  while (queue.length) {
+    const job = queue.shift();
+    try { job.ok(await getJSON(TSDB + job.path)); }
+    catch (e) {
+      // تجاوز الحد يرجع 429 بلا ترويسة CORS فيظهر للمتصفح كـ "Failed to fetch" — ننتظر ونعيد مرة
+      if (!job.again && /429|fetch|NetworkError|Load failed/i.test(e.message) && navigator.onLine !== false) {
+        job.again = true; queue.unshift(job); await sleep(15000); continue;
+      }
+      job.fail(e);
+    }
+    await sleep(2500);
+  }
+  pumping = false;
+}
+// ردود TheSportsDB تحمل max-age=4 ساعات فيعيد المتصفح نتيجة قديمة؛ رقم الفترة في الرابط يضمن بيانات حديثة.
+// نضيفه حيث تلزم الحداثة فقط، لأن الطلبات غير المخزّنة عندهم هي التي تستهلك الحد
+let forced = 0;
+function tsdbJSON(path, { fresh = 0, urgent = false } = {}) {
+  if (fresh || forced) path += `&_=${Math.max(fresh ? Math.floor(Date.now() / fresh) * fresh : 0, forced)}`;
+  return new Promise((ok, fail) => { queue[urgent ? 'unshift' : 'push']({ path, ok, fail }); pump(); });
 }
 
 /* ---------- التحويل إلى نموذج موحّد ---------- */
@@ -129,6 +160,7 @@ function fromTsdb(e, fallbackLeague) {
     state, completed: state === 'post', detail: state === 'post' ? 'FT' : (state === 'in' ? s : ''), statusName: s, clock: e.strProgress || '',
     home: { id: e.idHomeTeam, name: e.strHomeTeam, logo: e.strHomeTeamBadge || '', score: hs ?? null, winner: state === 'post' && +hs > +as },
     away: { id: e.idAwayTeam, name: e.strAwayTeam, logo: e.strAwayTeamBadge || '', score: as ?? null, winner: state === 'post' && +as > +hs },
+    round: +e.intRound || 0, season: e.strSeason || '', tsdb: e.idLeague,
     venue: e.strVenue || '', city: e.strCity || '', note: e.intRound ? `الجولة ${e.intRound}` : '',
     tv: e.strTVStation ? [{ name: e.strTVStation, region: '' }] : [], events: [],
   };
@@ -148,9 +180,9 @@ function fromStatic(x, league) {
     home, away, venue: '', city: '', note: x.round || '', tv: x.tv ? [{ name: x.tv, region: '' }] : [], events: [],
   };
 }
-async function staticLeague(leagueId) {
+async function staticLeague(leagueId, ttl = 30 * MIN) {
   const L = LEAGUE_MAP[leagueId];
-  return cached(`s:${leagueId}`, 30 * MIN, async () => {
+  return cached(`s:${leagueId}`, ttl, async () => {
     const r = await fetch(L.file, { cache: 'no-cache' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return ((await r.json()).matches || []).map(x => fromStatic(x, leagueId));
@@ -161,7 +193,7 @@ async function staticLeague(leagueId) {
 export function peekLeagueMonth(leagueId, ym) {
   const L = LEAGUE_MAP[leagueId];
   if (!L) return undefined;
-  return cacheStale(L.src === 'tsdb' ? `t2:${leagueId}` : L.src === 'static' ? `s:${leagueId}` : `m:${leagueId}:${ym}`);
+  return cacheStale(L.src === 'tsdb' ? `t3:${leagueId}` : L.src === 'static' ? `s:${leagueId}` : `m:${leagueId}:${ym}`);
 }
 export const peekTeam = (team) => cacheStale(`ts:${team.src}:${team.id}`);
 
@@ -184,10 +216,23 @@ export async function leagueMonth(leagueId, ym /* 202612 */) {
 // تحديث سريع لمباريات يوم واحد (للمباشر)
 export async function leagueDay(leagueId, ymd /* 20261129 */) {
   const L = LEAGUE_MAP[leagueId];
+  if (L?.src === 'static') return staticLeague(leagueId, 2 * MIN);
   if (!L || L.src !== 'espn' && L.src) return leagueMonth(leagueId);
   return cached(`d:${leagueId}:${ymd}`, 40e3, async () => {
     const d = await getJSON(`${ESPN}${leagueId}/scoreboard?dates=${ymd}`);
-    return (d.events || []).map(e => fromEspn(e, leagueId));
+    const list = (d.events || []).map(e => fromEspn(e, leagueId));
+    mergeCache(`m:${leagueId}:${ymd.slice(0, 6)}`, list);
+    return list;
+  }, false);
+}
+
+// نتائج جولة جارية من TheSportsDB (طلب واحد لكل مباريات الجولة) كل 3 دقائق
+export async function tsdbLive(m) {
+  return cached(`d:tsdb:${m.tsdb}:${m.season}:${m.round}`, 2.5 * MIN, async () => {
+    const d = await tsdbJSON(`eventsround.php?id=${m.tsdb}&r=${m.round}&s=${encodeURIComponent(m.season)}`, { fresh: 3 * MIN, urgent: true });
+    const list = (d.events || []).map(e => fromTsdb(e, m.league));
+    mergeCache(`t3:${m.league}`, list);
+    return list;
   }, false);
 }
 
@@ -200,26 +245,23 @@ async function tsdbSeason(L) {
   });
 }
 // جولة كاملة من الدوري (كل المباريات)
-async function tsdbRound(L, season, r) {
-  return cached(`tr2:${L.id}:${season}:${r}`, HOUR, async () =>
-    ((await tsdbJSON(`eventsround.php?id=${L.tsdb}&r=${r}&s=${encodeURIComponent(season)}`)).events || []).map(e => fromTsdb(e, L.id)));
+async function tsdbRound(L, season, r, fresh = 0) {
+  return cached(`tr3:${L.id}:${season}:${r}`, HOUR, async () =>
+    ((await tsdbJSON(`eventsround.php?id=${L.tsdb}&r=${r}&s=${encodeURIComponent(season)}`, { fresh })).events || []).map(e => fromTsdb(e, L.id)));
 }
 
 async function tsdbLeague(leagueId) {
   const L = LEAGUE_MAP[leagueId];
-  return cached(`t2:${leagueId}`, 30 * MIN, async () => {
-    const [n, p] = await Promise.allSettled([
-      tsdbJSON(`eventsnextleague.php?id=${L.tsdb}`),
-      tsdbJSON(`eventspastleague.php?id=${L.tsdb}`),
-    ]);
-    if (n.status === 'rejected' && p.status === 'rejected') throw n.reason;
-    const nextEv = n.value?.events || [], pastEv = p.value?.events || [];
+  return cached(`t3:${leagueId}`, 30 * MIN, async () => {
+    const nextEv = (await tsdbJSON(`eventsnextleague.php?id=${L.tsdb}`, { fresh: 30 * MIN })).events || [];
+    // نهاية الموسم أو توقف: لا مباريات قادمة فنعتمد على آخر ما لُعب
+    const pastEv = nextEv.length ? [] : (await tsdbJSON(`eventspastleague.php?id=${L.tsdb}`, { fresh: 30 * MIN }).catch(() => ({}))).events || [];
     const base = [...nextEv, ...pastEv].filter(Boolean);
-    // الجولة الحالية ← نجلب الجولة السابقة والحالية والقادمتين كاملة
+    // الجولة الحالية (بيانات حديثة) ← ثم السابقة والقادمتان
     const cur = +(nextEv[0]?.intRound || 0) || (+(pastEv[0]?.intRound || 0) + 1) || 0;
-    const season = await tsdbSeason(L).catch(() => base[0]?.strSeason || '');
+    const season = base[0]?.strSeason || await tsdbSeason(L).catch(() => '');
     const rounds = [];
-    if (cur && season) for (const r of [cur, cur - 1, cur + 1, cur + 2]) if (r >= 1) rounds.push(...await tsdbRound(L, season, r).catch(() => []));
+    if (cur && season) for (const r of [cur, cur - 1, cur + 1, cur + 2]) if (r >= 1) rounds.push(...await tsdbRound(L, season, r, r === cur ? 30 * MIN : 0).catch(e => { if (r === cur) throw e; return []; }));
     // الأحدث يفوز في dedupe: بيانات «القادمة/السابقة» الطازجة تأتي أخيرًا لتغلب نسخة جولة قديمة من الكاش (مواعيد مؤجلة/معدّلة)
     return dedupe([...rounds, ...base.map(e => fromTsdb(e, leagueId))]);
   });
@@ -298,7 +340,7 @@ export async function teamSchedule(team, ttl = 20 * MIN) {
   if (team.src === 'yk') return (await staticLeague(team.league)).filter(m => m.home.id === team.id || m.away.id === team.id);
   return cached(`ts:${team.src}:${team.id}`, ttl, async () => {
     if (team.src === 'tsdb') {
-      const [n, l] = await Promise.allSettled([tsdbJSON(`eventsnext.php?id=${team.id}`), tsdbJSON(`eventslast.php?id=${team.id}`)]);
+      const [n, l] = await Promise.allSettled([tsdbJSON(`eventsnext.php?id=${team.id}`, { fresh: ttl < 20 * MIN && ttl }), tsdbJSON(`eventslast.php?id=${team.id}`, { fresh: ttl < 20 * MIN && ttl })]);
       const evs = [...(n.value?.events || []), ...(l.value?.results || l.value?.events || [])];
       return evs.filter(Boolean).map(e => fromTsdb(e, team.league));
     }

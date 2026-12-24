@@ -1,6 +1,6 @@
 // Service Worker — يعمل بدون إنترنت، ويحدّث التطبيق تلقائيًا، ويرسل إشعارات الخلفية
 // عند نشر إصدار جديد: غيّر رقم VERSION هنا وفي js/app.js
-const VERSION = '1.8.1';
+const VERSION = '1.9.0';
 const SHELL = `hadaf-shell-${VERSION}`;
 const IMG = 'hadaf-img';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js', 'js/sync.js', 'js/leagueinfo.js', 'data/teams-ar.json', 'data/logos.json',
@@ -8,7 +8,13 @@ const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/
 
 self.addEventListener('install', (e) => {
   // cache:'reload' يتجاوز ذاكرة المتصفح فنخزّن ملفات هذا الإصدار بالضبط
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(SHELL);
+    await c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })));
+    // أثناء النشر قد تصل نسخة قديمة من app.js مع sw.js الجديد: نرفض التثبيت ليُعاد لاحقًا بدل خلط إصدارين
+    if (!(await (await c.match('js/app.js')).text()).includes(`VERSION = '${VERSION}'`)) { await caches.delete(SHELL); throw new Error('mixed versions'); }
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
@@ -75,14 +81,15 @@ async function backgroundCheck() {
   const ids = new Set(teams.map(t => String(t.id)));
   const sent = await readSent();
   const now = Date.now();
-  const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()).replace(/-/g, ''); // أيام ESPN بتوقيت نيويورك
+  const bust = '&_=' + Math.floor(now / 6e5);
   const note = (title, body, tag, id) => self.registration.showNotification(title, { body, tag, icon: 'icons/icon-192.png', badge: 'icons/badge.png', dir: 'rtl', lang: 'ar', data: { id } });
   const timeAr = (t) => new Date(t).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
   // فرق TheSportsDB (الدوري المصري وغيره): المباراة القادمة والنتيجة الأخيرة
   for (const t of all.filter(x => x.src === 'tsdb')) {
     try {
       const base = 'https://www.thesportsdb.com/api/v1/json/123/';
-      const [n, l] = await Promise.all([fetch(`${base}eventsnext.php?id=${t.id}`).then(r => r.json()).catch(() => ({})), fetch(`${base}eventslast.php?id=${t.id}`).then(r => r.json()).catch(() => ({}))]);
+      const [n, l] = await Promise.all([fetch(`${base}eventsnext.php?id=${t.id}${bust}`).then(r => r.json()).catch(() => ({})), fetch(`${base}eventslast.php?id=${t.id}${bust}`).then(r => r.json()).catch(() => ({}))]);
       for (const e of [...(n.events || []), ...(l.results || [])]) {
         let iso = e.strTimestamp ? e.strTimestamp.replace(' ', 'T') : `${e.dateEvent}T${(e.strTime || '00:00:00').slice(0, 8)}`;
         if (!/[zZ]|[+-]\d\d:?\d\d$/.test(iso)) iso += 'Z';

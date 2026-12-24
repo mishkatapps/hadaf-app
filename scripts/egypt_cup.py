@@ -93,6 +93,15 @@ def parse_round(page, round_name, now):
     return out
 
 
+def has_live(path):
+    """هل توجد مباراة غير منتهية بدأت خلال آخر 4 ساعات (أو تبدأ خلال 10 دقائق)؟"""
+    now = datetime.now(timezone.utc)
+    with open(path, encoding='utf-8') as f:
+        ms = json.load(f)['matches']
+    ago = [(now - datetime.fromisoformat(m['date'].replace('Z', '+00:00'))).total_seconds() for m in ms if m['state'] not in ('post', 'off')]
+    return any(-600 <= s <= 4 * 3600 for s in ago)
+
+
 def main(path):
     now = datetime.now(CAIRO)
     first = get(FIXTURES)
@@ -124,4 +133,9 @@ def main(path):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else 'data/egypt-cup.json')
+    args = [a for a in sys.argv[1:] if a != '--if-live']
+    target = args[0] if args else 'data/egypt-cup.json'
+    if '--if-live' in sys.argv and not has_live(target):
+        print('no live cup match')
+        sys.exit(0)
+    main(target)

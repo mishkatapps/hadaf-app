@@ -51,7 +51,7 @@ export async function init() {
     });
     const { data } = await c.auth.getSession();
     user = data.session?.user || null;
-    if (returning) history.replaceState(null, '', location.pathname + (location.hash || '#/matches'));
+    if (returning) history.replaceState(history.state, '', location.pathname + (location.hash || '#/matches'));
     if (user) await pull(true);
   } catch (e) { console.warn('sync init', e); emit('error'); }
 }

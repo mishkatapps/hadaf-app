@@ -5,7 +5,7 @@ import * as notify from './notify.js';
 import * as sync from './sync.js';
 import { LEAGUE_INFO } from './leagueinfo.js';
 
-export const VERSION = '1.8.1';
+export const VERSION = '1.9.0';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -154,11 +154,15 @@ function addMatches(list) {
     if (!skip) DB.set(m.id, m);
   }
 }
-// متابعة فريق مصري تُظهر مباريات كأس مصر تلقائيًا
-const activeLeagues = () => {
-  const tl = Object.values(S().teams).map(t => t.league);
-  return [...new Set([...S().leagues, ...tl, ...(tl.some(l => /^egy\./.test(l)) ? ['egy.ecup'] : [])])].filter(id => LEAGUE_MAP[id]);
-};
+// المواعيد تقتصر على البطولات التي اختارها المستخدم في «بطولاتي»
+const activeLeagues = () => S().leagues.filter(id => LEAGUE_MAP[id]);
+const inMyLeagues = (m) => S().leagues.includes(m.league);
+// بدأ موعدها ولم تصل حالتها من المصدر بعد (الدوري المصري وكأس مصر بلا بث مباشر للنتائج)
+const LIVE_SPAN = 135 * 60e3;
+const awaiting = (m) => m.state === 'pre' && Date.now() >= tOf(m);
+const isLive = (m) => m.state === 'in' || (awaiting(m) && Date.now() - tOf(m) < LIVE_SPAN);
+// ESPN يقسّم الأيام بتوقيت نيويورك، فمباراة بعد منتصف الليل تتبع اليوم السابق عنده
+const espnDay = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d)).replace(/-/g, '');
 let mineNames = { sig: '', set: new Set() };
 function followedNames() {
   const sig = Object.keys(S().teams).join();
@@ -168,7 +172,7 @@ function followedNames() {
 const isTeamMine = (m, side) => store.isFollowedTeam(m.src, m[side].id) || followedNames().has(norm(m[side].name));
 const isMine = (m) => isTeamMine(m, 'home') || isTeamMine(m, 'away');
 
-const loadedMonths = new Set();
+const loadedMonths = new Map(); // المفتاح ← وقت التحميل
 const errors = new Set();
 const monthsFor = (ymds) => { const months = new Set(); ymds.forEach(d => [-1, 0, 1].forEach(o => months.add(ymOf(addDays(d, o))))); return months; };
 // عرض فوري من آخر بيانات محفوظة على الجهاز، ثم تحديثها من الشبكة
@@ -181,8 +185,8 @@ async function ensureDates(ymds, onEach) {
   const jobs = [];
   for (const lg of activeLeagues()) for (const ym of months) {
     const k = lg + ':' + ym;
-    if (loadedMonths.has(k) && LEAGUE_MAP[lg].src && LEAGUE_MAP[lg].src !== 'espn') continue;
-    jobs.push(api.leagueMonth(lg, ym).then(r => { loadedMonths.add(k); errors.delete(lg); addMatches(r); onEach?.(); }).catch(() => errors.add(lg)));
+    if (Date.now() - (loadedMonths.get(k) || 0) < 10 * 60e3 && LEAGUE_MAP[lg].src && LEAGUE_MAP[lg].src !== 'espn') continue;
+    jobs.push(api.leagueMonth(lg, ym).then(r => { loadedMonths.set(k, Date.now()); errors.delete(lg); addMatches(r); onEach?.(); }).catch(() => errors.add(lg)));
   }
   await Promise.all(jobs);
 }
@@ -198,7 +202,33 @@ function route() {
   const [, view = 'matches', ...args] = (location.hash || '#/matches').split('/');
   return { view, args: args.map(decodeURIComponent) };
 }
-window.addEventListener('hashchange', () => { ui.sorting = null; render(); window.scrollTo(0, 0); });
+/* زر الرجوع في الهاتف: سجل التنقل دائمًا مدخلان [حارس][الصفحة الحالية].
+   الرجوع يصل إلى الحارس فلا يخرج من التطبيق: يغلق النافذة المفتوحة، أو يعود للصفحة الرئيسية. */
+const HOME = '#/matches';
+let curHash = location.hash || HOME;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushTop = () => { if (!history.state?.top) history.pushState({ top: 1 }, '', curHash); };
+function onRoute() { ui.sorting = null; closeSheet(); render(); window.scrollTo(0, 0); }
+function go(h) { curHash = h; history.replaceState(history.state, '', h); onRoute(); }
+function initBack() {
+  if (!history.state?.top) { history.replaceState({ guard: 1 }, ''); pushTop(); }
+  document.addEventListener('pointerup', pushTop, true);
+}
+window.addEventListener('popstate', (e) => {
+  if (!e.state?.guard) return;
+  if ($('#onboard.open')) { pushTop(); if (obStep > 0) { obStep--; drawOnboarding(); } return; }
+  if ($('#sheet.open')) { pushTop(); closeSheet(); return; }
+  const atHome = curHash.startsWith(HOME) && ui.date === today() && ui.filter === 'all';
+  if (!atHome) { curHash = HOME; ui.date = today(); ui.filter = 'all'; pushTop(); onRoute(); return; }
+  window.scrollTo(0, 0);
+  if (standalone()) return pushTop();
+  // داخل تبويب متصفح: ضغطة ثانية خلال ثانيتين تغادر الصفحة
+  toast('اضغط رجوع مرة أخرى للخروج', 2000); setTimeout(pushTop, 2000);
+});
+window.addEventListener('hashchange', () => {
+  if ((location.hash || HOME) === curHash || history.state?.guard) return;
+  curHash = location.hash || HOME; history.replaceState({ top: 1 }, ''); onRoute();
+});
 
 function setActiveNav(view) {
   const map = { team: 'teams', league: 'leagues' };
@@ -218,17 +248,18 @@ async function render() {
   if (view === 'leagues') return renderLeagues(el);
   if (view === 'league') return renderLeague(el, args[0]);
   if (view === 'settings') return renderSettings(el);
-  location.hash = '#/matches';
+  go(HOME);
 }
 
 /* ======================= بطاقة المباراة ======================= */
 function statusHTML(m) {
   if (m.state === 'in') {
     const ht = /HALFTIME|HALF_TIME/.test(m.statusName) || m.detail === 'HT';
-    return `<span class="live-dot"></span><b class="clock">${ht ? 'استراحة' : esc(m.clock || m.detail || 'مباشر')}</b>`;
+    return `<span class="live-dot"></span><b class="clock">${ht ? 'استراحة' : esc(m.clock || { '1H': 'الشوط الأول', '2H': 'الشوط الثاني', ET: 'وقت إضافي', P: 'ركلات الترجيح' }[m.detail] || m.detail || 'مباشر')}</b>`;
   }
   if (m.state === 'post') return `<span class="st">${/PEN|SHOOTOUT/.test(m.statusName) ? 'انتهت بركلات الترجيح' : /AET|EXTRA/.test(m.statusName) ? 'بعد التمديد' : 'انتهت'}</span>`;
   if (m.state === 'off') return `<span class="st warn">${/POSTP/.test(m.statusName) ? 'مؤجلة' : 'ملغاة'}</span>`;
+  if (awaiting(m)) return isLive(m) ? '<span class="live-dot"></span><b class="clock">بدأت · بانتظار النتيجة</b>' : '<span class="st">بانتظار النتيجة</span>';
   return `<span class="st">${dayLabel(ymdOf(m.date)) === 'اليوم' ? 'اليوم' : esc(dayNum(ymdOf(m.date)))}</span>`;
 }
 
@@ -258,7 +289,7 @@ function matchCard(m, { showLeague = false, showDate = false } = {}) {
       ${showLeague && L ? `<span class="lg">${flagOf(L.flag)} ${esc(L.name)}</span>` : ''}
       ${showDate ? `<span>${esc(fmt(m.date, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>` : ''}
       ${channelsShort(m)}
-      ${m.state === 'pre' ? `<button class="bell${rem || (mine && S().notify.enabled) ? ' on' : ''}" data-act="bell" data-id="${m.id}" aria-label="تذكير">${rem || (mine && S().notify.enabled) ? '🔔' : '🔕'}</button>` : ''}
+      ${m.state === 'pre' && !awaiting(m) ? `<button class="bell${rem || (mine && S().notify.enabled) ? ' on' : ''}" data-act="bell" data-id="${m.id}" aria-label="تذكير">${rem || (mine && S().notify.enabled) ? '🔔' : '🔕'}</button>` : ''}
     </div>
   </article>`;
 }
@@ -282,8 +313,8 @@ async function renderMatches(el) {
   const days = []; for (let i = -3; i <= 7; i++) days.push(addDays(today(), i));
   primeDates([ui.date]);
   const draw = () => {
-    const all = [...DB.values()].filter(m => ymdOf(m.date) === ui.date && activeLeagues().includes(m.league) || (ymdOf(m.date) === ui.date && isMine(m)));
-    const live = all.filter(m => m.state === 'in');
+    const all = [...DB.values()].filter(m => inMyLeagues(m) && ymdOf(m.date) === ui.date);
+    const live = all.filter(isLive);
     let list = ui.filter === 'mine' ? all.filter(isMine) : ui.filter === 'live' ? live : all;
     const mine = list.filter(isMine);
     // البطولات بترتيب أهميتها عند المستخدم، ثم ترتيب الكتالوج
@@ -310,7 +341,7 @@ async function renderMatches(el) {
       <div class="daytitle" style="${dayStyle(ui.date)}"><span class="dtag">${esc(dayLabel(ui.date))}</span>${esc(fullDate(ui.date + 'T12:00:00Z'))}${ui.loading && list.length ? ' <span class="upd">· جارٍ التحديث…</span>' : ''}</div>
       ${showFeatured ? `<section class="group featured"><div class="lghead plain"><span class="flag">★</span><span>مباريات فرقك</span><small>${num(mine.length)}</small></div>${mine.map(m => matchCard(m, { showLeague: true })).join('')}</section>` : ''}
       ${keys.map(k => `<section class="group">${leagueHeader(k, groups[k].length, groups[k][0].leagueName)}${groups[k].map(m => matchCard(m)).join('')}</section>`).join('')}
-      ${!list.length && !ui.loading ? emptyState(ui.filter === 'live' ? '📡' : '📭', ui.filter === 'live' ? 'لا توجد مباريات مباشرة الآن' : 'لا توجد مباريات في هذا اليوم', 'ضمن البطولات والفرق التي تتابعها.', '<a class="btn" href="#/leagues">إضافة بطولات</a>') : ''}
+      ${!list.length && !ui.loading ? emptyState(ui.filter === 'live' ? '📡' : '📭', ui.filter === 'live' ? 'لا توجد مباريات مباشرة الآن' : 'لا توجد مباريات في هذا اليوم', 'ضمن بطولاتك المختارة.', '<a class="btn" href="#/leagues">إضافة بطولات</a>') : ''}
       ${ui.loading && !list.length ? skeleton() : ''}
       ${errors.size ? `<p class="err">تعذّر تحميل بعض البطولات (${esc([...errors].map(e => LEAGUE_MAP[e]?.name).join('، '))}). تحقق من الاتصال ثم اسحب للتحديث.</p>` : ''}`;
     el.querySelector('.day.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -453,7 +484,7 @@ function leagueChooser(q = '') {
 
 async function renderLeague(el, id) {
   const L = LEAGUE_MAP[id];
-  if (!L) { location.hash = '#/leagues'; return; }
+  if (!L) { go('#/leagues'); return; }
   $('#pageTitle').textContent = L.name;
   const followed = S().leagues.includes(id);
   const tabs = [['fixtures', 'المباريات'], ['results', 'النتائج'], ...(L.src && L.src !== 'espn' ? [] : [['table', 'الترتيب']]), ['teams', 'الفرق'], ['info', 'عن البطولة']];
@@ -588,8 +619,8 @@ const GOOGLE_G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="t
 function renderSide() {
   const side = $('#side'); if (!side || getComputedStyle(side).display === 'none') return;
   const now = Date.now();
-  const live = [...DB.values()].filter(m => m.state === 'in' && (activeLeagues().includes(m.league) || isMine(m)));
-  const up = [...DB.values()].filter(m => isMine(m) && m.state === 'pre' && new Date(m.date) > now).sort((a, b) => new Date(a.date) - new Date(b.date)).slice(0, 6);
+  const live = [...DB.values()].filter(m => isLive(m) && inMyLeagues(m));
+  const up = [...DB.values()].filter(m => inMyLeagues(m) && isMine(m) && m.state === 'pre' && new Date(m.date) > now).sort((a, b) => new Date(a.date) - new Date(b.date)).slice(0, 6);
   side.innerHTML = `<h3><span class="live-dot"></span> مباشر الآن</h3>${live.length ? live.slice(0, 8).map(m => matchCard(m, { showLeague: true })).join('') : '<p class="muted">لا توجد مباريات مباشرة.</p>'}
     <h3>★ قادم لفرقك</h3>${up.length ? up.map(m => matchCard(m, { showLeague: true, showDate: true })).join('') : '<p class="muted">تابع فرقًا لتظهر مبارياتها القادمة هنا.</p>'}`;
 }
@@ -811,9 +842,9 @@ document.addEventListener('click', async (ev) => {
   if (act === 'reset') {
     if (!confirm('سيتم مسح متابعاتك وإعداداتك من هذا الجهاز. متابعة؟')) return;
     store.reset(); Object.keys(localStorage).filter(k => k.startsWith('c:')).forEach(k => localStorage.removeItem(k));
-    location.hash = '#/matches'; location.reload(); return;
+    go(HOME); location.reload(); return;
   }
-  if (act === 'refresh') { a.classList.add('spin'); DB.clear(); loadedMonths.clear(); Object.keys(localStorage).filter(k => k.startsWith('c:m:') || k.startsWith('c:ts:') || k.startsWith('c:t:')).forEach(k => localStorage.removeItem(k)); await render(); a.classList.remove('spin'); toast('تم التحديث'); return; }
+  if (act === 'refresh') { a.classList.add('spin'); DB.clear(); loadedMonths.clear(); api.clearMatches(); await render(); await liveTick(); a.classList.remove('spin'); toast('تم التحديث'); return; }
   if (act === 'signin') {
     a.disabled = true; toast('جارٍ فتح صفحة جوجل…');
     try { await sync.signIn(); } catch (e) { a.disabled = false; toast('تعذّر تسجيل الدخول، حاول مرة أخرى', 3500); }
@@ -825,7 +856,7 @@ document.addEventListener('click', async (ev) => {
   }
   if (act === 'obnext') { obStep++; return drawOnboarding(); }
   if (act === 'obback') { obStep = Math.max(0, obStep - 1); return drawOnboarding(); }
-  if (act === 'obdone') { store.set({ onboarded: true }); $('#onboard').classList.remove('open'); location.hash = '#/matches'; render(); boot2(); return; }
+  if (act === 'obdone') { store.set({ onboarded: true }); $('#onboard').classList.remove('open'); go(HOME); boot2(); return; }
 });
 
 document.addEventListener('input', (ev) => {
@@ -847,7 +878,12 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.matches('.match')) openMatch(ev.target.dataset.id);
 });
 $('#sheet').addEventListener('click', (ev) => { if (ev.target.id === 'sheet' || ev.target.closest('.sheet-close')) closeSheet(); });
-window.addEventListener('hashchange', closeSheet);
+// روابط التطبيق الداخلية تستبدل الصفحة الحالية بدل تكديس سجل الرجوع
+document.addEventListener('click', (ev) => {
+  const l = ev.target.closest('a[href^="#/"]');
+  if (!l || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  ev.preventDefault(); go(l.getAttribute('href'));
+});
 
 function emptyState(icon, title, text, action = '') {
   return `<div class="empty"><div class="ei">${icon}</div><h3>${esc(title)}</h3><p>${esc(text)}</p>${action}</div>`;
@@ -855,26 +891,41 @@ function emptyState(icon, title, text, action = '') {
 
 /* ======================= التحديث المباشر والإشعارات ======================= */
 let liveTimer;
+let ticking = false;
 async function liveTick() {
+  if (ticking) return;
+  ticking = true;
+  try { await liveTickRun(); } finally { ticking = false; }
+}
+async function liveTickRun() {
   const now = Date.now();
   const jobs = new Map();
   for (const m of DB.values()) {
-    if (!(activeLeagues().includes(m.league) || isMine(m))) continue;
+    if (!(inMyLeagues(m) || isMine(m))) continue;
     const t = new Date(m.date).getTime();
     const hot = m.state === 'in' || (m.state === 'pre' && t - now < 15 * 60e3 && now - t < 3 * 3600e3);
-    if (hot && m.src === 'espn' && LEAGUE_MAP[m.league]) jobs.set(m.league + ':' + ymdUTC(m.date).replace(/-/g, ''), [m.league, ymdUTC(m.date).replace(/-/g, '')]);
-    // TheSportsDB بلا نتائج مباشرة: نعيد جلب جدول فريقنا كل 10 دقائق حول موعد المباراة لنلتقط النتيجة النهائية
-    if (m.src === 'tsdb' && isMine(m) && m.state !== 'post' && now > t - 15 * 60e3 && now - t < 4 * 3600e3)
-      for (const tm of Object.values(S().teams)) if (tm.src === 'tsdb' && sideOf(m, tm)) jobs.set('team:' + tm.id, ['team', tm]);
+    if (hot && m.src === 'espn' && LEAGUE_MAP[m.league]) jobs.set(m.league + ':' + espnDay(m.date), () => api.leagueDay(m.league, espnDay(m.date)));
+    if (hot && m.src === 'yk') jobs.set(m.league, () => api.leagueDay(m.league));
+    // TheSportsDB: جولة الدوري كاملة بطلب واحد؛ وما ليس له جولة نجلبه من جدول الفريق المتابَع
+    if (m.src === 'tsdb' && (m.state === 'pre' || m.state === 'in') && now > t && now - t < 5 * 3600e3) {
+      if (m.round && m.season && LEAGUE_MAP[m.league]?.tsdb) jobs.set(`r:${m.league}:${m.round}`, () => api.tsdbLive(m));
+      else for (const tm of Object.values(S().teams)) if (tm.src === 'tsdb' && sideOf(m, tm)) jobs.set('team:' + tm.id, () => api.teamSchedule(tm, 10 * 60e3));
+    }
   }
-  if (jobs.size) {
-    await Promise.allSettled([...jobs.values()].map(([lg, x]) => (lg === 'team' ? api.teamSchedule(x, 10 * 60e3) : api.leagueDay(lg, x)).then(addMatches)));
+  const done = async () => {
     const v = route().view;
-    if (!$('#sheet.open') && !$('#onboard.open') && (v === 'matches' || v === 'team' || v === 'league')) {
+    if (!$('#sheet.open') && !$('#onboard.open') && !ui.sorting && (v === 'matches' || v === 'team' || v === 'league')) {
       const y = window.scrollY; await render(); window.scrollTo(0, y);
     } else renderSide();
-  }
-  $('#liveBadge').hidden = ![...DB.values()].some(m => m.state === 'in' && (activeLeagues().includes(m.league) || isMine(m)));
+    liveStatus();
+  };
+  // كل مصدر يُعرض فور وصوله: TheSportsDB أبطأ (طلباته بالتتابع) فلا ننتظره
+  const slow = [...jobs].filter(([k]) => /^(r|team):/.test(k)), fast = [...jobs].filter(([k]) => !/^(r|team):/.test(k));
+  await Promise.all([fast, slow].filter(g => g.length).map(g => Promise.allSettled(g.map(([, f]) => f().then(addMatches))).then(done)));
+  if (!jobs.size) liveStatus();
+}
+function liveStatus() {
+  $('#liveBadge').hidden = ![...DB.values()].some(m => isLive(m) && inMyLeagues(m));
   notify.check([...DB.values()], isMine);
 }
 
@@ -884,14 +935,15 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
-  const hadController = !!navigator.serviceWorker.controller;
+  let controlled = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(reg => {
     setInterval(() => reg.update().catch(() => {}), 30 * 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
   }).catch(() => {});
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || reloading) return;
+    if (!controlled) { controlled = true; return; } // أول تثبيت فقط، وليس تحديثًا
+    if (reloading) return;
     reloading = true;
     toast('✨ تم تحديث التطبيق إلى إصدار جديد', 1800);
     setTimeout(() => location.reload(), 1200);
@@ -908,8 +960,8 @@ function boot2() {
     notify.check([...DB.values()], isMine);
   });
   clearInterval(liveTimer);
-  liveTimer = setInterval(liveTick, 60e3);
-  setTimeout(liveTick, 4000);
+  liveTimer = setInterval(liveTick, 45e3);
+  setTimeout(liveTick, 300); setTimeout(liveTick, 6000);
 }
 
 sync.onChange((type) => {
@@ -940,6 +992,7 @@ fetch('data/logos.json').then(r => r.json()).then(d => {
   });
 }).catch(() => {});
 sync.init();
+initBack();
 
 applyTheme();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
