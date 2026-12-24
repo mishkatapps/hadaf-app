@@ -1,5 +1,5 @@
 // طبقة البيانات: ESPN (أساسي) + TheSportsDB (للدوريات العربية) مع تخزين مؤقت على الجهاز
-import { LEAGUE_MAP, enFromAr } from './catalog.js';
+import { LEAGUE_MAP, enFromAr, TSDB_NAMES } from './catalog.js';
 
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
 const ESPN2 = 'https://site.api.espn.com/apis/v2/sports/soccer/';
@@ -131,11 +131,6 @@ function fromEspn(e, league) {
 }
 
 // تحديد البطولة الحقيقية لمباريات TheSportsDB (قد يلعب الفريق في بطولة قارية)
-const TSDB_NAMES = [
-  [/CAF Champions/i, 'caf.champions'], [/CAF Confed/i, 'caf.confed'], [/Africa Cup of Nations Qual/i, 'caf.nations_qual'],
-  [/Africa Cup of Nations/i, 'caf.nations'], [/World Cup Qual.*Africa|WC Qual.*CAF/i, 'fifa.worldq.caf'], [/FIFA Club World/i, 'fifa.cwc'],
-  [/FIFA World Cup/i, 'fifa.world'], [/AFC Champions/i, 'afc.champions'], [/Arab Cup|Arab Club/i, null], [/Friendl/i, 'fifa.friendly'],
-];
 function tsdbLeagueOf(e, fallback) {
   const known = Object.values(LEAGUE_MAP).find(l => l.tsdb && l.tsdb === e.idLeague);
   if (known) return [known.id, ''];

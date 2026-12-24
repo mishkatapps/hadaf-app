@@ -98,6 +98,12 @@ export const LEAGUES = [
 ];
 
 export const LEAGUE_MAP = Object.fromEntries(LEAGUES.map(l => [l.id, l]));
+// بطولات TheSportsDB التي نعرفها بالاسم (قد يلعب الفريق في بطولة قارية)
+export const TSDB_NAMES = [
+  [/CAF Champions/i, 'caf.champions'], [/CAF Confed/i, 'caf.confed'], [/Africa Cup of Nations Qual/i, 'caf.nations_qual'],
+  [/Africa Cup of Nations/i, 'caf.nations'], [/World Cup Qual.*Africa|WC Qual.*CAF/i, 'fifa.worldq.caf'], [/FIFA Club World/i, 'fifa.cwc'],
+  [/FIFA World Cup/i, 'fifa.world'], [/AFC Champions/i, 'afc.champions'], [/Arab Cup|Arab Club/i, null], [/Friendl/i, 'fifa.friendly'],
+];
 // الاختيارات الافتراضية لأي مستخدم جديد (اختيارات صاحب التطبيق وترتيبه حسب الأهمية)
 export const DEFAULT_LEAGUES = ['egy.cup', 'egy.1', 'egy.ecup', 'uefa.champions', 'eng.1', 'esp.1', 'caf.champions', 'eng.league_cup', 'eng.fa', 'uefa.europa', 'uefa.europa.conf', 'uefa.nations', 'uefa.euro', 'fifa.world', 'esp.copa_del_rey', 'ger.1', 'ger.dfb_pokal', 'fra.coupe_de_france', 'fra.1', 'ita.coppa_italia', 'caf.confed', 'caf.nations', 'caf.nations_qual', 'conmebol.sudamericana', 'fifa.worldq.caf', 'fifa.worldq.uefa', 'fifa.friendly', 'fifa.cwc', 'tur.1'];
 export const DEFAULT_TEAMS = [

@@ -5,7 +5,7 @@ import * as notify from './notify.js';
 import * as sync from './sync.js';
 import { LEAGUE_INFO } from './leagueinfo.js';
 
-export const VERSION = '1.9.0';
+export const VERSION = '1.9.1';
 
 /* ======================= أدوات ======================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -157,6 +157,8 @@ function addMatches(list) {
 // المواعيد تقتصر على البطولات التي اختارها المستخدم في «بطولاتي»
 const activeLeagues = () => S().leagues.filter(id => LEAGUE_MAP[id]);
 const inMyLeagues = (m) => S().leagues.includes(m.league);
+// تنبيهات فرقي تقتصر على البطولات المختارة (التذكير اليدوي بمباراة معيّنة يعمل دائمًا)
+const notifies = (m) => inMyLeagues(m) && isMine(m);
 // بدأ موعدها ولم تصل حالتها من المصدر بعد (الدوري المصري وكأس مصر بلا بث مباشر للنتائج)
 const LIVE_SPAN = 135 * 60e3;
 const awaiting = (m) => m.state === 'pre' && Date.now() >= tOf(m);
@@ -289,7 +291,7 @@ function matchCard(m, { showLeague = false, showDate = false } = {}) {
       ${showLeague && L ? `<span class="lg">${flagOf(L.flag)} ${esc(L.name)}</span>` : ''}
       ${showDate ? `<span>${esc(fmt(m.date, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>` : ''}
       ${channelsShort(m)}
-      ${m.state === 'pre' && !awaiting(m) ? `<button class="bell${rem || (mine && S().notify.enabled) ? ' on' : ''}" data-act="bell" data-id="${m.id}" aria-label="تذكير">${rem || (mine && S().notify.enabled) ? '🔔' : '🔕'}</button>` : ''}
+      ${m.state === 'pre' && !awaiting(m) ? `<button class="bell${rem || (mine && inMyLeagues(m) && S().notify.enabled) ? ' on' : ''}" data-act="bell" data-id="${m.id}" aria-label="تذكير">${rem || (mine && inMyLeagues(m) && S().notify.enabled) ? '🔔' : '🔕'}</button>` : ''}
     </div>
   </article>`;
 }
@@ -362,7 +364,7 @@ async function renderMatches(el) {
 function notifyBanner() {
   const p = notify.permission();
   if (!Object.keys(S().teams).length || (S().notify.enabled && p === 'granted') || p === 'denied' || p === 'unsupported' || ui.hideBanner) return '';
-  return `<div class="nbanner"><span>🔔</span><div><b>تنبيهات فرقك المفضلة</b><small>قبل المباراة، وعند انطلاقها، وبالنتيجة النهائية، وملخص مباريات اليوم.</small></div>
+  return `<div class="nbanner"><span>🔔</span><div><b>تنبيهات فرقك المفضلة</b><small>قبل المباراة، وعند انطلاقها، وبالنتيجة النهائية، وملخص مباريات اليوم — ضمن بطولاتك المختارة.</small></div>
     <button class="btn primary" data-act="enablenotify">تفعيل</button><button class="x" data-act="hidebanner" aria-label="إخفاء">✕</button></div>`;
 }
 
@@ -741,7 +743,7 @@ function drawOnboarding() {
   }
   if (obStep === 3) ob.innerHTML = `<h2>3. المظهر والتنبيهات</h2>
       <div class="themes">${THEMES.map(t => `<button class="theme${S().theme === t.id ? ' on' : ''}" data-act="theme" data-t="${t.id}"><span class="sw" style="background:linear-gradient(135deg, ${t.sw[0]} 55%, ${t.sw[1]} 55%)"></span>${t.name}</button>`).join('')}</div>
-      <div class="card inset"><h3>🔔 تنبيهات المباريات</h3><p class="muted">نرسل لك تنبيهًا قبل مباريات فرقك، وعند انتهائها بالنتيجة.</p>
+      <div class="card inset"><h3>🔔 تنبيهات المباريات</h3><p class="muted">نرسل لك تنبيهًا قبل مباريات فرقك في بطولاتك المختارة، وعند انتهائها بالنتيجة.</p>
       ${notify.permission() === 'granted' && S().notify.enabled ? '<p class="ok">✅ مفعّلة</p>' : '<button class="btn primary block" data-act="enablenotify">تفعيل الإشعارات</button>'}</div>
       <div class="ob-foot">${dots}<button class="btn" data-act="obback">رجوع</button><button class="btn primary" data-act="obdone">ابدأ المشاهدة ⚽</button></div>`;
 }
@@ -821,7 +823,7 @@ document.addEventListener('click', async (ev) => {
   if (act === 'ics' || act === 'icsone') {
     let ms;
     if (act === 'icsone') ms = [DB.get(d.id)].filter(Boolean);
-    else { await ensureTeams(); ms = [...DB.values()].filter(m => m.state === 'pre' && new Date(m.date) > Date.now() && (isMine(m) || S().reminders[m.id])); }
+    else { await ensureTeams(); ms = [...DB.values()].filter(m => m.state === 'pre' && new Date(m.date) > Date.now() && (notifies(m) || S().reminders[m.id])); }
     if (!ms.length) { toast('لا توجد مباريات قادمة لفرقك حاليًا'); return; }
     notify.downloadICS(ms, act === 'icsone' ? 'match.ics' : 'hadaf-my-teams.ics');
     toast(`📅 تم تجهيز ${num(ms.length)} مباراة — افتح الملف لإضافتها للتقويم`, 3500); return;
@@ -926,7 +928,7 @@ async function liveTickRun() {
 }
 function liveStatus() {
   $('#liveBadge').hidden = ![...DB.values()].some(m => isLive(m) && inMyLeagues(m));
-  notify.check([...DB.values()], isMine);
+  notify.check([...DB.values()], notifies);
 }
 
 /* ======================= التثبيت والتحديث التلقائي ======================= */
@@ -957,7 +959,7 @@ function boot2() {
   ensureTeams().then(() => {
     const v = route().view;
     if (!$('#sheet.open') && !$('#onboard.open') && (v === 'matches' || v === 'teams')) render(); else renderSide();
-    notify.check([...DB.values()], isMine);
+    notify.check([...DB.values()], notifies);
   });
   clearInterval(liveTimer);
   liveTimer = setInterval(liveTick, 45e3);

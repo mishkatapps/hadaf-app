@@ -1,6 +1,6 @@
 // Service Worker — يعمل بدون إنترنت، ويحدّث التطبيق تلقائيًا، ويرسل إشعارات الخلفية
 // عند نشر إصدار جديد: غيّر رقم VERSION هنا وفي js/app.js
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 const SHELL = `hadaf-shell-${VERSION}`;
 const IMG = 'hadaf-img';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'js/catalog.js', 'js/store.js', 'js/notify.js', 'js/sync.js', 'js/leagueinfo.js', 'data/teams-ar.json', 'data/logos.json',
@@ -77,7 +77,12 @@ async function backgroundCheck() {
   const all = Object.values(st.teams || {});
   const teams = all.filter(t => t.src === 'espn');
   if (!all.length) return;
-  const leagues = [...new Set(teams.map(t => t.league))];
+  // البطولات المختارة فقط
+  const leagues = teams.length ? st.espn || [] : [];
+  const picked = (e) => {
+    const id = st.tsdbIds?.[e.idLeague] ?? (st.tsdbNames || []).find(([re]) => new RegExp(re, 'i').test(e.strLeague || ''))?.[1];
+    return !!id && (st.leagues || []).includes(id);
+  };
   const ids = new Set(teams.map(t => String(t.id)));
   const sent = await readSent();
   const now = Date.now();
@@ -91,6 +96,7 @@ async function backgroundCheck() {
       const base = 'https://www.thesportsdb.com/api/v1/json/123/';
       const [n, l] = await Promise.all([fetch(`${base}eventsnext.php?id=${t.id}${bust}`).then(r => r.json()).catch(() => ({})), fetch(`${base}eventslast.php?id=${t.id}${bust}`).then(r => r.json()).catch(() => ({}))]);
       for (const e of [...(n.events || []), ...(l.results || [])]) {
+        if (!picked(e)) continue;
         let iso = e.strTimestamp ? e.strTimestamp.replace(' ', 'T') : `${e.dateEvent}T${(e.strTime || '00:00:00').slice(0, 8)}`;
         if (!/[zZ]|[+-]\d\d:?\d\d$/.test(iso)) iso += 'Z';
         const tt = Date.parse(iso), key = 't' + e.idEvent, title = `${e.strHomeTeam} × ${e.strAwayTeam}`;

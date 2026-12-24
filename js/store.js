@@ -1,5 +1,5 @@
 // حالة المستخدم: البطولات والفرق المتابَعة والإعدادات — تُحفظ على الجهاز
-import { DEFAULT_LEAGUES, DEFAULT_TEAMS } from './catalog.js';
+import { DEFAULT_LEAGUES, DEFAULT_TEAMS, LEAGUES, TSDB_NAMES } from './catalog.js';
 const KEY = 'hadaf.state.v1';
 
 const DEFAULTS = {
@@ -46,7 +46,11 @@ export function persist() {
   // نسخة للـ Service Worker (لإشعارات الخلفية)
   if ('caches' in window) {
     caches.open('hadaf-state').then(c => c.put('/__state', new Response(JSON.stringify({
-      leagues: state.leagues, teams: state.teams, notify: state.notify, notified: state.notified,
+      leagues: state.leagues, teams: state.teams,
+      // الـ Service Worker لا يقرأ الكتالوج: نعطيه بطولات ESPN المختارة وخريطة بطولات TheSportsDB
+      espn: LEAGUES.filter(l => (!l.src || l.src === 'espn') && state.leagues.includes(l.id)).map(l => l.id),
+      tsdbIds: Object.fromEntries(LEAGUES.filter(l => l.tsdb).map(l => [l.tsdb, l.id])),
+      tsdbNames: TSDB_NAMES.map(([re, id]) => [re.source, id]), notify: state.notify, notified: state.notified,
     }), { headers: { 'content-type': 'application/json' } }))).catch(() => {});
   }
 }
